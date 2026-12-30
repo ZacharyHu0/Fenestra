@@ -16,7 +16,7 @@ This document records behaviors of Fenestra v1.0 that are **deliberate design ch
 
 ## 3. Single Boot-Time Master Switch (`Enable`) — No Mid-Session Activation
 
-- **Behavior:** Fenestra exposes one boot-time `Enable` toggle (backed by `FX_STARTUP_AUTO` in `S_<TAG6>.0/1`), defaulting to `Off`. Toggling `Enable` never loads or unloads modules mid-session — it only schedules the next boot (`Off` <-> `Next On` while inactive; `On` <-> `Next Off` while active; `Safe mode` -> `Next On` while clearing `B_<TAG6>.FLG`). All five camera Ports derive display status from `include/fenestra_startup_ui.h`, holding `command` non-zero across both queuing and journal I/O completion (`Saving`), returning `FX_BUSY` on overlapping requests, and surfacing `Save error` on write/unlink failure without advancing `desired`. On two-tier boot, Step-4 wait is capped at `<= 600 ms` (`STEP4_BARRIER_MS`) to clear Nikon's `2,000 ms` `AppSeq` watchdog, cold-boot slot-0 `CardMountComplete` spawns within `10,000 ms` (`POWER_WINDOW_MS`) of `PowerOnBoot`, and mid-session hot-insertion latches `SKIPPED`.
+- **Behavior:** Fenestra exposes one boot-time `Enable` toggle (backed by `FX_STARTUP_AUTO` in `S_<TAG6>.0/1`), defaulting to `Off`. Toggling `Enable` never loads or unloads modules mid-session — it only schedules the next boot (`Off` <-> `Next On` while inactive; `On` <-> `Next Off` while active; `Safe mode` -> `Next On` while clearing `B_<TAG6>.FLG`). All six camera Ports derive display status from `include/fenestra_startup_ui.h`, holding `command` non-zero across both queuing and journal I/O completion (`Saving`), returning `FX_BUSY` on overlapping requests, and surfacing `Save error` on write/unlink failure without advancing `desired`. On two-tier boot, Step-4 wait is capped at `<= 600 ms` (`STEP4_BARRIER_MS`) to clear Nikon's `2,000 ms` `AppSeq` watchdog, cold-boot slot-0 `CardMountComplete` spawns within `10,000 ms` (`POWER_WINDOW_MS`) of `PowerOnBoot`, and mid-session hot-insertion latches `SKIPPED`.
 - **Why:** Ensures modules execute on one deterministic early-boot path respecting Nikon's cold-boot watchdog and card-mount sequencing.
 
 ## 4. No Arbitrary Hot-Unloading of Hooked Native Code; Mechanical Fail-Closed Reclamation
@@ -31,7 +31,7 @@ This document records behaviors of Fenestra v1.0 that are **deliberate design ch
 
 ## 6. Decoupled 9/9 `USB Debug` Availability
 
-- **Behavior:** `USB Debug` can be toggled `On`/`Off` whenever the Port `State` is initialized and not shutting down — including when `Enable` is `Off`, zero modules are enabled, the journal reports `Card error`, or `B_<TAG6>.FLG` forced `Safe mode`. All five targets drive `fx_ptp_poll()` from the persistent Core port worker with full 9/9 capability parity (`FX_PTP_CAPABILITIES = 511`); module-only queries (`FX_PTP_DIAGNOSTICS..FX_PTP_READ_REGION`) return `FX_PTP_CLOSED` when no module runtime is active.
+- **Behavior:** `USB Debug` can be toggled `On`/`Off` whenever the Port `State` is initialized and not shutting down — including when `Enable` is `Off`, zero modules are enabled, the journal reports `Card error`, or `B_<TAG6>.FLG` forced `Safe mode`. All six targets drive `fx_ptp_poll()` from the persistent Core port worker with full 9/9 capability parity (`FX_PTP_CAPABILITIES = 511`); module-only queries (`FX_PTP_DIAGNOSTICS..FX_PTP_READ_REGION`) return `FX_PTP_CLOSED` when no module runtime is active.
 - **Why:** Inspecting a failed boot, running `op = 9` probes, or diagnosing hardware in `Safe mode` must not depend on enabling `.wlm` modules first.
 
 ## 7. Latched Internal-NVM Suppression + Card-Backed Virtual NVM
@@ -41,7 +41,7 @@ This document records behaviors of Fenestra v1.0 that are **deliberate design ch
 
 ## 8. Programmable `USB Debug` Binary Loader (`op = 9`) and Zero Camera-Specific Hooks in Core/Ports
 
-- **Behavior:** All legacy camera-specific inline capture, sensor-trace, event-trace, and frame-trace hooks (and `hal->features` backdoors) are permanently omitted from Core and all five Ports. Generic read-only observation lives in Core (`src/observation.c`, Template 2 on all 5 targets + pure-data Template 1 on ZR), target-specific capture pipelines belong in external `.wlm` modules, and ad-hoc privileged probes use PTP RTOS monitor `op = 9` (`16` slots × `<= 16 MiB`, `bin_sync_icache()` strictly before `rtos_mmu_protect()` then `mmu_invalidate()`; slots are intentionally not auto-freed on disconnect/revoke, and partial `mmu_protect` failure marks a slot `FX_RTOS_BIN_DIRTY` and retains it until reboot).
+- **Behavior:** All legacy camera-specific inline capture, sensor-trace, event-trace, and frame-trace hooks (and `hal->features` backdoors) are permanently omitted from Core and all six Ports. Generic read-only observation lives in Core (`src/observation.c`, Template 2 on all six targets + pure-data Template 1 on ZR), target-specific capture pipelines belong in external `.wlm` modules, and ad-hoc privileged probes use PTP RTOS monitor `op = 9` (`16` slots × `<= 16 MiB`, `bin_sync_icache()` strictly before `rtos_mmu_protect()` then `mmu_invalidate()`; slots are intentionally not auto-freed on disconnect/revoke, and partial `mmu_protect` failure marks a slot `FX_RTOS_BIN_DIRTY` and retains it until reboot).
 - **Why:** Preserves thin pure-data Ports (`<= 24 KiB`), clean-room boundaries, and cross-body parity, while never returning partially protected or in-use executable pages to the stock RTOS heap.
 
 ## 9. In-Camera `Safe format` Is Media Cleanup, Not Filesystem Repair
@@ -57,7 +57,7 @@ This document records behaviors of Fenestra v1.0 that are **deliberate design ch
 ## 11. Keyless `FNB3+FPI1` PIE DDR Payloads and `FxCorePort v4` Semantic ABI Decoupling
 
 - **Behavior:** `BOOT.BIN` uses an unencrypted, unsigned `FNB3+FPI1` PIE DDR format (`24..256 B` extensible header, `<= 16 MiB` DDR image, `R_AARCH64_RELATIVE` relocation, W^X protection, IEEE CRC-32); legacy `FNB1`/`FNB2` drafts are rejected with `FX_INTEGRITY`. Thin Ports (`PORTS/P_<TAG6>.BIN`, `FxCorePort v4`, `144 B`) are validated against `application_sha256`, the 25-word `"FXPORT-ABI-v4:"` semantic `core_abi_sha256`, and whole-image IEEE CRC-32, resolving Core imports by 64-bit truncated `SHA-256("FXSYM:" + name)[0..8)`.
-- **Why:** Keeps Fenestra keyless/open (CRC-32 detects accidental corruption, not adversarial card writers) while enabling zero-rebuild Core upgrades across all five camera targets.
+- **Why:** Keeps Fenestra keyless/open (CRC-32 detects accidental corruption, not adversarial card writers) while enabling zero-rebuild Core upgrades across all six firmware profiles.
 
 ## 12. Latched Early-Boot Diagnostics on the Control Page (`0x401ff000`)
 
@@ -66,7 +66,7 @@ This document records behaviors of Fenestra v1.0 that are **deliberate design ch
 
 ## 13. Bounded Shutdown Window, Sticky `B_<TAG6>.FLG`, and Strict `Reset settings` Gating
 
-- **Behavior:** Shutdown waits a bounded ~2 s window (`60 × 33` ticks across all five targets) before forwarding Nikon's shutdown event; failure to quiesce leaves `B_<TAG6>.FLG` on disk to force `Safe mode` on next boot. `Reset settings` (`FX_START_RESET`) is enabled **only** when all present `S_<TAG6>.0/1` slots report `FX_INTEGRITY`, preserving `B_<TAG6>.FLG` and any valid foreign-identity records.
+- **Behavior:** Shutdown waits a bounded ~2 s window (`60 × 33` ticks across all six targets) before forwarding Nikon's shutdown event; failure to quiesce leaves `B_<TAG6>.FLG` on disk to force `Safe mode` on next boot. `Reset settings` (`FX_START_RESET`) is enabled **only** when all present `S_<TAG6>.0/1` slots report `FX_INTEGRITY`, preserving `B_<TAG6>.FLG` and any valid foreign-identity records.
 - **Why:** Prevents a hung module from trapping power-off and ensures transient `FX_IO` glitches never erase valid settings or another camera's journal.
 
 ## 14. 7-Row `About` Page and Default-Empty Non-Enterable Author Easter Eggs
@@ -76,8 +76,8 @@ This document records behaviors of Fenestra v1.0 that are **deliberate design ch
 
 ## 15. 5-ROM PTP Buffer Contract (`PTP_LEN_FN` vs `PTP_BUF_FN`)
 
-- **Behavior:** Core's `fx_port_ptp_ensure_buffers()` queries only `capacity()` (`PTP_LEN_FN`, cold-verified immediate `0x1FFFF8` across all 5 stock ROMs) and **never** calls `payload()` (`PTP_BUF_FN`) outside an active USB PTP callback (where pre-USB `g_ptp_buf0 == NULL` returns `0x0c`). Extended buffers allocate a single 64 B-aligned slab down the `256 -> 64 -> 16 -> 1 KiB` OOM ladder strictly under lock order `ptp_ext_lock -> p->locked`, detaching and scrubbing safely on `USB Debug: Off`.
-- **Why:** Eliminates pre-USB EL1 dereference crashes while delivering full `256 KiB` PTP throughput automatically across all five targets.
+- **Behavior:** Core's `fx_port_ptp_ensure_buffers()` queries only `capacity()` (`PTP_LEN_FN`, cold-verified immediate `0x1FFFF8` on the five upstream stock ROMs) and **never** calls `payload()` (`PTP_BUF_FN`) outside an active USB PTP callback (where pre-USB `g_ptp_buf0 == NULL` returns `0x0c`). Extended buffers allocate a single 64 B-aligned slab down the `256 -> 64 -> 16 -> 1 KiB` OOM ladder strictly under lock order `ptp_ext_lock -> p->locked`, detaching and scrubbing safely on `USB Debug: Off`.
+- **Why:** Eliminates pre-USB EL1 dereference crashes while delivering full `256 KiB` PTP throughput automatically across all six targets.
 
 ## 16. Declarative 4-Tier Module Lifecycle, Tiered Boot Barrier, and `INDEX.FXC` v2 Cache
 

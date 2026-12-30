@@ -4,7 +4,7 @@ Fenestra installs through **[AnyZCam](https://github.com/AnyZcam)** ([anyz.cam](
 
 Every Fenestra build and installation deliverable is produced directly from an unencrypted stock `MAIN`/`EG` image (or a `128 MiB` `P0` SPI NOR dump) as a keyless SAPLUGIN `.zplugin` diff — no firmware update containers or secret keys are involved. Offline verification and replay checks do not replace physical camera testing (`physical_qualified: false`).
 
-## 1. Deliverable modes & exact 5-target lookup
+## 1. Deliverable modes & exact 6-target lookup
 
 Running `python fenestra.py dist` produces two AnyZCam installation modes under `<output>/`:
 
@@ -18,7 +18,7 @@ Running `python fenestra.py dist` produces two AnyZCam installation modes under 
   - `z6iii-fenestra-c201-loader.zplugin` (`Nikon Z6III`, `C 2.01`)
 - **Card runtime directory** (`card/FENESTRA/`):
   - `FENESTRA/BOOT.BIN` — single shared byte-identical `FNB3+FPI1` PIE DDR universal Core (`467,280 B`, `866` dynamic exports, `0` dead exports, `<= 16 MiB` DDR ceiling, `FxCorePort v4` `core_abi_sha256 = 29107a6f00b285b5c412e02740a1e482e1f20909751a599a98a1414c836d1bba`)
-  - `FENESTRA/PORTS/P_<TAG6>.BIN` — thin pure-data per-firmware PIE DDR Ports (`21,308–21,328 B`, `<= 24 KiB` ceiling, `22` Core IAT imports `<= 25`, `52` routes, `1,248 B` veneer island, `0` Core C functions)
+  - `FENESTRA/PORTS/P_<TAG6>.BIN` — thin pure-data per-firmware PIE DDR Ports (`21,284–21,328 B`, `<= 24 KiB` ceiling, `22` Core IAT imports `<= 25`, `52` routes, `1,248 B` veneer island, `0` Core C functions)
   - `FENESTRA/INDEX.FXC` — auto-generated validated module catalog cache (`"FXIC"` v2, `64 B` header + `152 B` entries, IEEE CRC-32 + `target_sha256` + 64-bit directory fingerprint + `boot_flags`)
   - Optional `.wlm` modules (target-pinned or `--portable` EL0 modules; keep stems `<= 8` chars for FAT32; supports `--lifecycle-tier {resident,oneshot,on-demand,dormant}`) and `.nor` overlays
 
@@ -106,6 +106,7 @@ python fenestra.py dist \
   --firmware z9-c532=inputs/z9-c532-main.bin \
   --firmware z9-c533=inputs/z9-c533-main.bin \
   --firmware z63-c201=inputs/z63-c201-main.bin \
+  --firmware zf-c301=inputs/EGZF301.BIN \
   --output build/dist
 
 python fenestra.py zplugin-inspect build/dist/plugins/zr-fenestra-c200-loader.zplugin \
@@ -117,7 +118,7 @@ Pass `--no-embedded` to emit only the lightweight `*-loader.zplugin` files plus 
 
 ### Pack custom SAPLUGIN v6 or v7 multi-region bundles
 
-`host/zplugin.py` implements the AnyZCam [SAPLUGIN v6 / v7 specification](https://github.com/AnyZcam/zplugin-examples/blob/main/docs/SAPLUGIN-SCHEMA.md) (v6: 256 B `ZPLUGIN\0` header + `count × 32 B` CRC-32 diff records over `128 KiB` units + body SHA-256, rejecting empty 0-record plugins by default; v7: 128 B bundle envelope combining 1–3 v6 members):
+`host/zplugin.py` implements the AnyZCam [SAPLUGIN v6 / v7 specification](https://github.com/AnyZcam/zplugin-examples/blob/main/docs/SAPLUGIN-SCHEMA.md) (v6: 256 B `ZPLUGIN\0` header + `count × 32 B` CRC-32 diff records over `128 KiB` units + body SHA-256, rejecting empty 0-record plugins by default; v7: 128 B bundle envelope combining `1..64` v6 members):
 
 ```sh
 python fenestra.py zplugin --target zr-c200 --original inputs/zr-c200-main.bin --patched build/custom-main.bin --output build/zr-custom-c200.zplugin

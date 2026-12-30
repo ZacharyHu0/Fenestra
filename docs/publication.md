@@ -23,11 +23,11 @@ Include project source, the standalone SDK, module examples, maintained document
 3. Run all mandatory release gates:
    - `python -B verify_source.py --distribution`
    - `python -B host/verify_frozen_loader.py`
-   - `python -B host/verify_architecture_boundaries.py --ratchet-check --core-elf <main.elf> --port-pair <P_*.BIN>:<port.elf>` (all 5 thin Ports)
+   - `python -B host/verify_architecture_boundaries.py --ratchet-check --core-elf <main.elf> --port-pair <P_*.BIN>:<port.elf>` (all six thin Ports)
    - `python -B host/verify_target_rom_contracts.py --require-all-targets --firmware ...` (`5/5 OK`)
    - `python -B fenestra.py verify --strict --with-mutants --with-auto-mutants --with-chaos --firmware-dir <inputs>`
    - `python -B -m unittest tests/test_docs_ground_truth_sync.py`
 4. Create a clean source archive (`git archive HEAD`) excluding `.git`, local inputs, build outputs, and caches, extract it to a fresh directory, and re-verify `verify_source.py --distribution`.
-5. Build and replay-verify AnyZCam `.zplugin` deliverables and `card/FENESTRA/` runtime bundles via `python fenestra.py dist` and `python fenestra.py zplugin-inspect` across all five targets, publishing them with matching stock-firmware SHA-256 identities, [AnyZCam installation instructions](anyzcam.md), and an honest hardware qualification statement (`physical_qualified: false` until qualified on target camera hardware).
+5. Build and replay-verify AnyZCam `.zplugin` deliverables and `card/FENESTRA/` runtime bundles via `python fenestra.py dist` and `python fenestra.py zplugin-inspect` across all six targets, publishing them with matching stock-firmware SHA-256 identities, [AnyZCam installation instructions](anyzcam.md), and an honest hardware qualification statement (`physical_qualified: false` until qualified on target camera hardware).
 
 Release notes should explain supported models, feature changes, downloads, usage, and compatibility limits. Keep development journals and internal scratch records outside release materials.

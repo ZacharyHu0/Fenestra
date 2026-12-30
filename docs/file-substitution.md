@@ -23,7 +23,7 @@ Global transparent NOR substitution uses self-describing external `.nor` files o
   - `python fenestra.py nor-diff --original <orig.bin> --patched <patched.bin> [--target zr-c200] [--base-offset 0x7e80000] [--no-orig-sha] --output patch.nor` (`nor-diff` auto-defaults `--base-offset` to `0x160000` for stock `MAIN`/`EG` images and splits spans automatically at the `SOLID`/`SNOR_USER` boundary; `host/nor_file.py` also supports `pack_nor_multi_target()` and `FX_NOR_ENTRY_LIVE_DATA` for FNOR v2)
   - `python fenestra.py nor-inspect patch.nor`
   - `python fenestra.py nor-module --target zr-c200 --nor patch.nor [--lifecycle-tier oneshot] --output patch.wlm`
-  - `python fenestra.py module my_mod.c --target zr-c200 --id my_mod --native --nor patch.nor --output-dir build/my_mod`
+  - `python fenestra.py module my_mod.c --target zr-c200 --id my_mod --native --nor patch.nor --output-dir build/my_mod` *(or `python host/build_sdk_module.py ...`)*
 
 ### Unified `SOLID` + `SNOR_USER` + Live DDR `.data` overlay coverage (4 camera models, 6 firmware profiles)
 
@@ -57,7 +57,7 @@ For runtime-computed `SOLID`, `SNOR_USER`, or live DDR `.data` patches, modules 
 | `COMMIT_BATCH` (12) | empty | Atomically publish every verified span in one transaction, rolling back all spans on any failure |
 | `DESCRIBE_OVERLAY` (13) | empty | `FxNorRedirectOverlayInfo`: `live_spans`, `ddr_spans`, `shadow_pages`, `resource_overrides`, `revision`, `used_bytes`, `budget_bytes` |
 
-No specific neural-network loader or camera behavior has been physically qualified (`physical_qualified: false`). See [NOR Port integration](nor-porting.md) for the complete 8-route Port architecture and verified 5-target addresses.
+No specific neural-network loader or camera behavior has been physically qualified (`physical_qualified: false`). See [NOR Port integration](nor-porting.md) for the complete 8-route Port architecture and verified addresses for the five upstream profiles.
 
 ## Linux files (`fenestra-file-overlay`)
 
@@ -70,24 +70,26 @@ fenestra-file-overlay --ranges APPLICATION_SHA256 /card/patch.fnr /path/to/resou
 fenestra-file-overlay --unmount /etc/settings.conf
 ```
 
+`host/build_linux_overlay.py` accepts `--cc`, `--output-dir`, `--overwrite`, and `--timeout`.
+
 The helper verifies tmpfs/ramfs staging (rejecting active swap; treating missing `/proc/swaps` on `CONFIG_SWAP=n` kernels as zero swap), copies and hashes the source with `O_NOATIME` (`EPERM` fallback), omits `MS_NOEXEC` whenever the original file carries execute bits (`st_mode & 0111u`) while keeping `MS_NOEXEC` on data files, preserves ownership and mode (`0777u`), supports live hot-replacement of already-overlaid targets (validating the new source or `FNR1`/`FNR2` recipe *before* detaching the prior mount and mounting onto `/proc/self/fd/<fd>` opened with `O_NOFOLLOW`), and reports distinct exit codes: `0` = published & cleaned, `1` = failed before modifying target, `2` = failed after detaching prior overlay (target reverted), `3` = published but staging cleanup failed.
 
 ## Programmable range, NOR read, and RTOS snapshot libraries (`camera.nor/v1`, `FNR1`/`FNR2`, `fx_overlay_*`)
 
-### Offline NOR layout inspection (all 5 targets)
+### Offline NOR layout inspection (all six targets)
 
 Run `host/inspect_nor_layout.py --target <target> --firmware <path>` to verify the firmware fingerprint and decode the stock NOR partition table:
 
-| Region | `zr-c110` & `zr-c200` | `z9-c532` & `z9-c533` | `z63-c201` |
+| Region | `zr-c110` & `zr-c200` | `z9-c532` & `z9-c533` | `z63-c201` & `zf-c301` |
 | --- | --- | --- | --- |
 | `LOADER` | `[0x40000000, 0x40160000)` | `[0x40000000, 0x40160000)` | `[0x40000000, 0x40160000)` |
 | `SOLID` | `[0x40160000, 0x46400000)` | `[0x40160000, 0x45980000)` | `[0x40160000, 0x45980000)` |
 | `SNOR_USER` | `[0x46400000, 0x48000000)` | `[0x45980000, 0x48000000)` | `[0x45980000, 0x48000000)` |
-| `nor_layout_offset` (`MAIN`/`EG`) | `0x53b3280` (`zr-c110`) / `0x5491ce0` (`zr-c200`) | `0x4db9d80` | `0x5464268` |
+| `nor_layout_offset` (`MAIN`/`EG`) | `0x53b3280` (`zr-c110`) / `0x5491ce0` (`zr-c200`) | `0x4db9d80` | `0x5464268` (`z63-c201`) / `0x4b2dc20` (`zf-c301`) |
 
 ### NOR read service (`camera.nor/v1`) and native API tables
 
-All five Card Ports generate `camera.nor/v1` from their independently decoded layout records. Open the `DEVICE` binding via the module SDK (`FX_NOR_QUERY` returns `FxNorInfo`; `FX_NOR_READ` reads with short-read advancement; zero write/erase/command opcodes). Native modules may also open two read-only `TABLE` bindings via `FX_BIND_DESCRIBE`:
+All six Card Ports generate `camera.nor/v1` from their independently decoded layout records. Open the `DEVICE` binding via the module SDK (`FX_NOR_QUERY` returns `FxNorInfo`; `FX_NOR_READ` reads with short-read advancement; zero write/erase/command opcodes). Native modules may also open two read-only `TABLE` bindings via `FX_BIND_DESCRIBE`:
 
 | Binding | Native type | Lifetime |
 | --- | --- | --- |

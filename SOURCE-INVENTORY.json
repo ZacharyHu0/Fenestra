@@ -38,78 +38,78 @@
     },
     {
       "path": "README.md",
-      "bytes": 14985,
-      "sha256": "7392a9acf3e54cbe76cf2969011c30e7d472194de3e44f8d9600ea7fbe4be5a4"
+      "bytes": 15223,
+      "sha256": "4903371f31123b49c52ec92e4e6752bd86b72a482b6e705104d5792203025dba"
     },
     {
       "path": "docs/anyzcam.md",
-      "bytes": 10945,
-      "sha256": "fcb5af74785353c594bc299d5632f4c2a1c7535e7805b705590296fb676ba08e"
+      "bytes": 10989,
+      "sha256": "12dea313e03ac5e787975fb432391eea51badb878c4fe94d027ead90d639ee4f"
     },
     {
       "path": "docs/api-reference.md",
-      "bytes": 22405,
-      "sha256": "c1fe6cdbd17e169d67c4a5c9dd45941c0b1cdbe87c4bd643b744d4e6fdc17a1d"
+      "bytes": 45217,
+      "sha256": "864ccce86b8decedbada9fa52203d6915de26cef5d85b1a94ae3d422da4db1ae"
     },
     {
       "path": "docs/architecture.md",
-      "bytes": 21714,
-      "sha256": "548eda6c9cb25e8da309b422e37e265b33436b2c638c0d6da9ba717988aaf2c4"
+      "bytes": 21814,
+      "sha256": "9ed999b2ade221b9eefa97853f520c83f29dee6c1e6daf0313c82560d905c596"
     },
     {
       "path": "docs/card-payload.md",
-      "bytes": 26185,
-      "sha256": "8b85afa2bee4c13bf3ca379aab5134bdddb4bf8f8f66cf9283709f989aeaf066"
+      "bytes": 32451,
+      "sha256": "38cb075f1bddfc7292d57ee4877b5e4377c20d8ace17cde7a10063815896cb6f"
     },
     {
       "path": "docs/compatibility.md",
-      "bytes": 8956,
-      "sha256": "8482c326dc3467e42666f5f6f7c9e5542517361e140a123f119096eb23cc4e41"
+      "bytes": 9219,
+      "sha256": "e573e17d11b983d1c56f318726fa6cf6ee89e8127df785803b9410f94528e7cb"
     },
     {
       "path": "docs/debugging.md",
-      "bytes": 20542,
-      "sha256": "80ee23f5af53e9aaac8d6333304547399615735fd7dfc7ad1ce4cbdf9d6a53d0"
+      "bytes": 27222,
+      "sha256": "0e1facd45c2a269629831a84e4fc4313e9db9ab3d07ff409bf60eb43b5cc53b1"
     },
     {
       "path": "docs/design-decisions.md",
-      "bytes": 18442,
-      "sha256": "d548542274450031dba3aaa91b3a21ecf54c39fcd45bd311969b35cc352258b0"
+      "bytes": 18449,
+      "sha256": "9d39efe2963320bc2eaaefc7e15279f4ae9549246ec311a0e0cfae96b5cd74bc"
     },
     {
       "path": "docs/engineering-lessons.md",
-      "bytes": 30504,
-      "sha256": "a6831c2a5ee9de6e7b9bdd2681540518e27761b7589b4aab09c0b90b0f29b595"
+      "bytes": 30543,
+      "sha256": "965023366a58eeaca05b068cafb53f15469caa5c43d82ccbe642bafe0d20bc0f"
     },
     {
       "path": "docs/file-substitution.md",
-      "bytes": 15769,
-      "sha256": "1bdb63bfc24fd8b5ebf71c946c43f0ca06f1e8c5117718c450dea3c5b252585f"
+      "bytes": 15983,
+      "sha256": "1fcb778f6fee65087c0d9e0818978cf59f05f6525cd0d5f3faf79f91afc28c39"
     },
     {
       "path": "docs/getting-started.md",
-      "bytes": 14446,
-      "sha256": "ebbe9ac571fafb4f1890e9b1368c3f88bfab3908e142e9c170c43cb34826c80d"
+      "bytes": 19046,
+      "sha256": "251d4a42881d9dadf433b3995563e613e33c4ae8b289a32fa5ea31c7ffc2f0e6"
     },
     {
       "path": "docs/module-development.md",
-      "bytes": 9381,
-      "sha256": "d716c28341f2b26635c202bd3492e38b0dd76f2aff3875a83c0f56f5c937b590"
+      "bytes": 19500,
+      "sha256": "1dd6babbf13b7b14bcaa38e26148d2a72329e362110b41871b6267828b005f58"
     },
     {
       "path": "docs/module-format.md",
-      "bytes": 7703,
-      "sha256": "abb4d1d5d2204f74a7b7504f289a507745f10b8d90ce08f366300ccbe68a283d"
+      "bytes": 11317,
+      "sha256": "57de533360d2a22043635605d3c7216aa4bfc290ddb127c7c4289e1eb2edc094"
     },
     {
       "path": "docs/module-services.md",
-      "bytes": 8479,
-      "sha256": "e03ed85afa09acc1b832ad37efb2a5408c7e8f852142021e7471723de910d459"
+      "bytes": 14486,
+      "sha256": "1d4069af8e103c797508606f884634413ea17d8ea48e6fa0c9c31398c8e60bb2"
     },
     {
       "path": "docs/native-extensions.md",
-      "bytes": 6675,
-      "sha256": "c03538c6a6bce1412ee840f0eac15567b7887ede1ae7f6d9514e58e766c0d90d"
+      "bytes": 7471,
+      "sha256": "5d3a72ee556986369d8c2dd465e7687fda47b315fc64e852b81dfe882ae24e9e"
     },
     {
       "path": "docs/nor-porting.md",
@@ -118,18 +118,18 @@
     },
     {
       "path": "docs/porting.md",
-      "bytes": 10595,
-      "sha256": "e3eb6d270fda0cd23184f282716898602d9a5297e88b4e66fcf951218e04e22a"
+      "bytes": 23100,
+      "sha256": "4d351bcc5f2670d322be2aa2c75f8de0dc2d19e8ee6511e16f3ef02b98f91d5d"
     },
     {
       "path": "docs/publication.md",
-      "bytes": 4617,
-      "sha256": "1cfd23679ac4d62013e96943c8712363259dc42b2993f25bf90d6a8d49e9309f"
+      "bytes": 4618,
+      "sha256": "3e539a7533dc98b0bb49e639691376ffed23a23caa2991d2de3c932d719b4563"
     },
     {
       "path": "docs/validation.md",
-      "bytes": 17900,
-      "sha256": "aeae5023550575eb13e2e7f83493fbd524f44c7291446cda0fb1a7b06ef48693"
+      "bytes": 21631,
+      "sha256": "3d940a973f194cd302c6eede7dc41f1df385775fee32bd98a04096a6a390d598"
     },
     {
       "path": "emulation/c110_menu.ld",
@@ -4043,8 +4043,8 @@
     },
     {
       "path": "tests/test_docs_ground_truth_sync.py",
-      "bytes": 14030,
-      "sha256": "006b76efd80268498c186bb5863731e75000b5985bd3dbf7f4e4168c55d70f8a"
+      "bytes": 37420,
+      "sha256": "87e0627d49207703771458d57662f20c462778d2c63683c46d8fb9e809751243"
     },
     {
       "path": "tests/test_e2e_v3_full_binary_lifecycle.py",
