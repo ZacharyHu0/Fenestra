@@ -38,13 +38,13 @@
     },
     {
       "path": "README.md",
-      "bytes": 15223,
-      "sha256": "4903371f31123b49c52ec92e4e6752bd86b72a482b6e705104d5792203025dba"
+      "bytes": 20655,
+      "sha256": "148a105ce6b7a4bd72c99dbaa62dac9f76bddaf207d9b851fb043471a6f93dc2"
     },
     {
       "path": "docs/anyzcam.md",
-      "bytes": 10989,
-      "sha256": "12dea313e03ac5e787975fb432391eea51badb878c4fe94d027ead90d639ee4f"
+      "bytes": 11499,
+      "sha256": "8f57af1030b57a897f81b4e4366a6037a4a27ba160d851e14d810ad1f2ee6585"
     },
     {
       "path": "docs/api-reference.md",

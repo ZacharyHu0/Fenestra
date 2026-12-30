@@ -1,5 +1,7 @@
 # Fenestra v1.0
 
+**Nikon Zf C 3.01** · [安装与验证 / Installation](#nikon-zf-c-301-thin-port) · [Download ZIP](https://github.com/ZacharyHu0/Fenestra/releases/download/v1.0.0-zf-c301/Fenestra-v1.0-Zf-C3.01-SD.zip)
+
 > **Fenestra v1.0 (`1.0.0`):** Card-boot camera firmware extension runtime with keyless [AnyZCam](https://github.com/AnyZcam) `.zplugin` installation, `FNB3+FPI1` PIE DDR byte-identical universal Core (`BOOT.BIN`, `467,280 B`, `866` dynamic exports, `<= 16 MiB` DDR ceiling) & thin pure-data camera Ports (`FxCorePort v4`, `<= 24 KiB`, `<= 25` Core IAT imports, `0` Core C functions, `"FXPORT-ABI-v4:"` semantic ABI decoupling), declarative 4-tier module lifecycle (`DORMANT` / `ONESHOT` / `ON_DEMAND` / `RESIDENT`) with tiered early-vs-deferred boot barrier (zero-early instant release), single-pass `INDEX.FXC` v2 catalog caching (`152 B` entries, GPR HW CRC-32), and reusable EL0 worker pooling, unified `SOLID + SNOR_USER + Live DDR` `FNOR` v1/v2 overlays, slot 0 (`"A:"`) exclusive multi-camera single-card support, UTF-16LE Safe Format card protection, latched `DataService` internal-NVM guard with Card-Backed Virtual NVM (`A/B` CRC-32), 7-row `About` menu, and decoupled 9/9 `USB Debug` (`op = 9/10/11/12`, `FXP1` `200 B` boot-perf telemetry, `16 × 16 MiB` binary loader, `256 KiB` PTP, `128 KiB` `FXL3` Linux bridge, Windows/Linux/macOS). **Qualification status: `physical_qualified: false`** — offline static, sanitizer, multi-ROM disassembly, Unicorn, and 4-core QEMU verification do not replace physical camera hardware testing.
 
 **Bricking risk is still there, but we found ways to unbrick your brick😋.**
@@ -31,26 +33,66 @@ Other firmware versions require their own validated declarative profile under `t
 
 The [Zf profile](targets/zf-c301.json) uses the shared Core and a 21,284-byte [thin port](src/platform/zf_c301/). **[Download zf-demo.wlm](modules/demo/zf-demo.wlm)** for this firmware. The optional character-rain demo is built from [the SDK example](modules/demo/sdk.c). Keep only one copy if you already have `demo-zf.wlm`. The two files are byte-identical.
 
-### Build and install the Zf card-boot version
+### Zf C 3.01 安装与验证
 
-1. Supply your own stock Zf C 3.01 EG image. Build the loader and card files together so the loader and Core both use the Zf's 511-byte read limit. The build checks the firmware identity.
+**[下载 Zf 安装包](https://github.com/ZacharyHu0/Fenestra/releases/download/v1.0.0-zf-c301/Fenestra-v1.0-Zf-C3.01-SD.zip)**，解压到电脑。压缩包顶层的 `zf-fenestra-c301-loader.zplugin` 用于安装机身加载器，`FENESTRA/` 文件夹用于日常插卡启动。无需编译，也无需下载 Source code。
 
-   ```sh
-   python fenestra.py dist --firmware zf-c301=inputs/EGZF301.BIN --no-embedded --output build/zf-c301
-   ```
+**准备工作**　仅适用于已运行尼康官方 **Zf C 3.01** 的机身。先在相机设置菜单的“固件版本”中核对版本，备份 SD 卡并充满电池。刷写有损坏机身的风险，写入和校验期间请勿关机、断开 USB 或取出电池。若已安装本包的加载器，直接跳到第 3 步。若装有其他机身插件，请先核对安装记录，按原插件的说明恢复官方基线，切勿叠加安装。
 
-2. Follow the [installation guide](docs/anyzcam.md) to install `build/zf-c301/plugins/zf-fenestra-c301-loader.zplugin` on the matching stock firmware. The cold-start fix is in the camera loader. Replacing only `BOOT.BIN` leaves an older loader in place.
-3. Merge `build/zf-c301/card/FENESTRA/` into the root of the **primary SD card (slot 0)**. Preserve existing settings and virtual NVM files. To try the demo, place the downloaded module alongside `BOOT.BIN`.
+#### 1. 进入服务模式
 
-   ```text
-   FENESTRA/
-   ├── BOOT.BIN
-   ├── PORTS/
-   │   └── P_6891ED.BIN
-   └── zf-demo.wlm          (optional)
-   ```
+用 [ZFlashKit](https://github.com/AnyZcam/ZFlashKit) 选择 **Zf**，按向导通过读卡器把 ZFlashCore 写到全尺寸 SD 卡。已有适用于 Zf 的 ZFlashCore 服务卡可直接使用。在关机状态下，插入主 SD 卡和满电电池。按住 **i + 删除（垃圾桶）+ OK** 三键，拨至 ON。确认指示灯反复绿闪三次、停顿，再用 USB 数据线连接电脑。
 
-4. In the camera's Setup menu, turn on `Fenestra → Enable`, enable the demo under `Modules` and restart the camera. Open `WonderLantern → demo`.
+#### 2. 安装机身加载器（任选一种方式）
+
+- **ZFlashKit 图形界面**　选择 **Install → Choose File…**，打开解压目录中的 `zf-fenestra-c301-loader.zplugin`。核对机型、固件和检查结果，点击 **Start Install**，等待 **Plugin Installed**。
+- **[ZFlashCli](https://github.com/AnyZcam/ZFlashCli) 命令行**　先退出 ZFlashKit，避免占用同一串口。以下是 Windows PowerShell 示例。在解压目录打开终端，确保 `ZFlashCli.exe` 位于当前目录或把命令改为实际程序路径。把 `COM3` 换成相机的端口。**逐条执行**，首次 `history` 须显示 `state=empty`，`check` 成功后方可运行 `install`。任一步失败请停止。
+
+```powershell
+.\ZFlashCli.exe --tty COM3 history
+.\ZFlashCli.exe --tty COM3 check --upload --in .\zf-fenestra-c301-loader.zplugin
+.\ZFlashCli.exe --tty COM3 install zf-fenestra-c301-loader.zplugin
+.\ZFlashCli.exe --tty COM3 history
+```
+
+命令行安装成功后，最后一次 `history` 应显示 `phase=ACTIVE` 和 `pending_tag=none`。[ZFlashCli 操作手册](https://github.com/AnyZcam/ZFlashCli/blob/main/docs/GUIDE-PRODUCTION.md)说明了如何检查记录和回退。首次冷启动修复位于机身加载器中，只替换 `BOOT.BIN` 无法升级旧加载器。
+
+#### 3. 复制文件并正常开机
+
+若刚完成刷写，等工具确认安装和校验成功再断开 USB。拨至 OFF，取出电池和 SD 卡。将解压出的 **整个 `FENESTRA` 文件夹**复制到主 SD 卡根目录。已有同名文件夹时请合并，保留原有配置和虚拟 NVM。无需手动把 `.zplugin` 放进该文件夹。确认卡上路径如下。
+
+```text
+FENESTRA/
+├── BOOT.BIN
+├── PORTS/
+│   └── P_6891ED.BIN
+└── zf-demo.wlm
+```
+
+安全弹出卡，插入 Zf 的**全尺寸 SD 卡槽**（主卡，非 microSD），再装入电池。直接拨至 ON，**不要按服务模式组合键**。
+
+#### 4. 分别验证框架和演示模块
+
+- **框架**　按 MENU 打开扳手图标的设置菜单（Setup Menu）。同时看到 **Fenestra** 和 **WonderLantern** 两个菜单项，就说明框架已加载。若入口不全，请先检查主卡路径是否多套了一层文件夹，并核对机身加载器版本。
+- **模块**　打开 **Fenestra → Enable**，设为开启（可能显示 `Next On`），在 **Fenestra → Modules** 中启用 `zf-demo`。等待保存完成后正常关机再开机。进入 **设置菜单 → WonderLantern → demo**，看到绿色字符雨动画就说明模块加载和显示正常。若只有菜单没有动画，请确认 `zf-demo.wlm` 与 `BOOT.BIN` 同级，并已启用模块、重启相机。旧名 `demo-zf.wlm` 与本包演示相同，只需保留一份。
+
+### Zf quick start in English
+
+1. [Download and extract the Zf release ZIP](https://github.com/ZacharyHu0/Fenestra/releases/download/v1.0.0-zf-c301/Fenestra-v1.0-Zf-C3.01-SD.zip). Start with stock Nikon Zf **C 3.01**, a backed-up full-size SD card and a fully charged battery. If this exact loader is already installed, skip to step 4. Never install over another patch. Interrupting a firmware write can damage the camera.
+2. Use [ZFlashKit](https://github.com/AnyZcam/ZFlashKit) to prepare a Zf service SD card with ZFlashCore. Insert it and the battery with the camera off. Hold **i + Delete + OK** while switching on. Look for repeating groups of three green flashes, then connect USB.
+3. In ZFlashKit, select **Install → Choose File…**, select `zf-fenestra-c301-loader.zplugin` from the ZIP's top level, verify the camera and firmware, and choose **Start Install**. Wait for **Plugin Installed**. Alternatively, close ZFlashKit and use the [ZFlashCli](https://github.com/AnyZcam/ZFlashCli) commands above from the extracted directory. Substitute your port for `COM3`. Run one line at a time. Require an empty history and a successful check before installing, then confirm `phase=ACTIVE` and `pending_tag=none`. Keep USB and power connected until verification finishes.
+4. Disconnect USB after installation, switch off and remove the battery. Merge **`FENESTRA/`** into the **root of the full-size SD card**, preserving settings and virtual NVM. Reinsert the card, then the battery. Switch on normally without holding any buttons.
+5. Under **MENU → Setup Menu** (wrench), look for both **Fenestra** and **WonderLantern**. To test module loading, turn on **Fenestra → Enable**, enable `zf-demo` under **Modules**, wait for saving to finish and restart. Open **WonderLantern → demo** and look for green character rain.
+
+### Build the Zf card-boot version from source (optional)
+
+Supply your own stock Zf C 3.01 EG image. Build the loader and card files together so both use the Zf's 511-byte read limit. The build checks the firmware identity.
+
+```sh
+python fenestra.py dist --firmware zf-c301=inputs/EGZF301.BIN --no-embedded --output build/zf-c301
+```
+
+Use the loader in `build/zf-c301/plugins/` and the folder `build/zf-c301/card/FENESTRA/` in the steps above. The cold-start fix is in the camera loader. Replacing only `BOOT.BIN` leaves an older loader in place.
 
 To rebuild the demo without firmware inputs, run the following command. The output is `build/zf-demo/zf-demo.wlm`.
 

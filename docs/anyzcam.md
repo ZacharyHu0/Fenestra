@@ -16,6 +16,7 @@ Running `python fenestra.py dist` produces two AnyZCam installation modes under 
   - `z9-fenestra-c532-loader.zplugin` (`Nikon Z9`, `C 5.32`)
   - `z9-fenestra-c533-loader.zplugin` (`Nikon Z9`, `C 5.33`)
   - `z6iii-fenestra-c201-loader.zplugin` (`Nikon Z6III`, `C 2.01`)
+  - `zf-fenestra-c301-loader.zplugin` (`Nikon Zf`, `C 3.01`)
 - **Card runtime directory** (`card/FENESTRA/`):
   - `FENESTRA/BOOT.BIN` — single shared byte-identical `FNB3+FPI1` PIE DDR universal Core (`467,280 B`, `866` dynamic exports, `0` dead exports, `<= 16 MiB` DDR ceiling, `FxCorePort v4` `core_abi_sha256 = 29107a6f00b285b5c412e02740a1e482e1f20909751a599a98a1414c836d1bba`)
   - `FENESTRA/PORTS/P_<TAG6>.BIN` — thin pure-data per-firmware PIE DDR Ports (`21,284–21,328 B`, `<= 24 KiB` ceiling, `22` Core IAT imports `<= 25`, `52` routes, `1,248 B` veneer island, `0` Core C functions)
@@ -66,11 +67,13 @@ To boot AnyZCam `ZFlashCore` (`SAPPLED.BIN`) on Nikon EXPEED 7 bodies:
 
 - **Partition scheme**: **MBR**, `<= 2 TB`, 512–2048 B logical sector size, formatted as **FAT32** or **exFAT**. Convert GPT to MBR non-destructively via **ZFlashKit** (`Prepare Card`) or [`cardtool add-mbr`](https://github.com/AnyZcam/cardtool).
 - **CFexpress generation**: use a **CFexpress 2.0 (PCIe 3.0)** Type B card (`<= 2 TB`); early service boot ROM does not enumerate CFexpress 4.0 (PCIe 4.0) or 4 TB cards.
-- **Card slot**: insert the prepared card into **Slot 1** (primary CFexpress Type B slot).
+- **Card slot**: On the Zf, use the **full-size SD slot** for service boot and daily card boot. For ZR, Z9 and Z6III, use the primary CFexpress Type B slot.
 
 Once the loader `.zplugin` is installed, daily Fenestra card-boot operation reads exclusively from physical slot 0 (`"A:"`, `A:\FENESTRA\...`) on any exFAT or FAT32 card supported by stock firmware.
 
 ## 3. Installing and reverting with AnyZCam
+
+For **Nikon Zf C 3.01**, follow the [Zf installation guide](../README.md#nikon-zf-c-301-thin-port) for the release ZIP, service-mode buttons, GUI and CLI steps, and menu checks. The CLI example below uses a ZR C 2.00 file.
 
 ### Using ZFlashKit (GUI)
 
@@ -83,8 +86,12 @@ Once the loader `.zplugin` is installed, daily Fenestra card-boot operation read
 ### Using ZFlashCli (CLI)
 
 ```sh
-ZFlashCli info
-ZFlashCli install dist/plugins/zr-fenestra-c200-loader.zplugin
+ZFlashCli hello
+ZFlashCli history
+# Only proceed with empty history. Stop if the check fails.
+ZFlashCli check --upload --in dist/plugins/zr-fenestra-c200-loader.zplugin
+ZFlashCli install zr-fenestra-c200-loader.zplugin
+ZFlashCli history
 ```
 
 ### One-click atomic Revert
