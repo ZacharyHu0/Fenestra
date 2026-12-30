@@ -228,8 +228,7 @@ FxResult fx_port_lifecycle_cache_load(FxPortState *s, const FxDiscoveredModule *
     if (raw) {
         while (got < max_bytes) {
             uint32_t chunk = 0u;
-            uint32_t err = FX_PORT_FN(b->card_read, uint32_t (*)(int32_t, void *, uint32_t, uint32_t *))(
-                fd, raw + got, max_bytes - got, &chunk);
+            uint32_t err = fx_port_card_read_capped(fd, raw + got, max_bytes - got, &chunk);
             if (err || chunk > max_bytes - got) { read_err = 1u; break; }
             got += chunk;
             if (!chunk) break;

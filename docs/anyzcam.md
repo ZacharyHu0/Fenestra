@@ -22,7 +22,7 @@ Running `python fenestra.py dist` produces two AnyZCam installation modes under 
   - `FENESTRA/INDEX.FXC` — auto-generated validated module catalog cache (`"FXIC"` 64 B header + 128 B entries, IEEE CRC-32 + `target_sha256` + 64-bit directory fingerprint)
   - Optional `.wlm` modules (target-pinned or `--portable` EL0 modules; keep stems `<= 8` chars for FAT32; supports `--lifecycle-tier {resident,oneshot,on-demand,dormant}`) and `.nor` overlays
 
-#### 5-Target Identity, Binary Size, and Headroom Summary
+#### Supported firmware-profile identity, binary size, and headroom summary
 
 | Target | Stock `MAIN`/`EG` | `<TAG6>` | `record_identity` | `module_identity` | Frozen Loader (`<= 8,192 B`) | Thin Port (`P_<TAG6>.BIN`) |
 | --- | ---: | --- | --- | --- | --- | --- |
@@ -31,6 +31,7 @@ Running `python fenestra.py dist` produces two AnyZCam installation modes under 
 | `z9-c532` | `81,823,629 B` | `6380DE` | `0x90532` | `= application_sha256` | `8,112 B` (`+80 B`, `data_bss=0`, `simd_fp=0`) | `21,308 B` (`22` imports, `52` routes) |
 | `z9-c533` | `81,823,629 B` | `21EE53` | `0x90533` | `= application_sha256` | `8,112 B` (`+80 B`, `data_bss=0`, `simd_fp=0`) | `21,308 B` (`22` imports, `52` routes) |
 | `z63-c201` | `88,830,367 B` | `D78E4D` | `0x99db9` | `= application_sha256` | `8,104 B` (`+88 B`, `data_bss=0`, `simd_fp=0`) | `21,328 B` (`22` imports, `52` routes) |
+| `zf-c301` | `79,144,341 B` | `6891ED` | `0xeb8d` | `= application_sha256` | `8,104 B` (`+88 B`, `data_bss=0`, `simd_fp=0`) | `21,284 B` (`22` imports, `52` routes) |
 
 Why card-boot mode is recommended:
 
@@ -94,7 +95,7 @@ Before programming any SPI NOR sector, `ZFlashCore` verifies every preimage CRC-
 
 All build commands, `locate-profile`, and `zplugin-inspect --target <target> --original <path>` accept three unencrypted stock application inputs:
 
-1. Raw `MAIN`/`EG` image (`88,157,349 B` `zr-c110`, `89,067,221 B` `zr-c200`, `81,823,629 B` `z9-c532` / `z9-c533`, `88,830,367 B` `z63-c201`)
+1. Raw `MAIN`/`EG` image (`88,157,349 B` `zr-c110`, `89,067,221 B` `zr-c200`, `81,823,629 B` `z9-c532` / `z9-c533`, `88,830,367 B` `z63-c201`, `79,144,341 B` `zf-c301`)
 2. Full `128 MiB` (`134,217,728 B`) `P0` SPI NOR dump (automatically slices `PATCH_EG` at `0x00160000`)
 3. `EG + 2-byte` big-endian CCITT CRC-16 member
 

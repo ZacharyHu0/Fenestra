@@ -95,6 +95,9 @@ extern const FxPortBoardProfile *fx_port_board(void);
 #ifndef FX_TARGET_PORT_COPYRIGHT
 #define FX_TARGET_PORT_COPYRIGHT "Copyright (c) 2026 Xizhe Wang"
 #endif
+#ifndef FX_PORT_CARD_READ_MAX
+#define FX_PORT_CARD_READ_MAX 0u
+#endif
 
 /* Pure-data FxPortBoardProfile initializer macro from generated platform_port_profile.h. */
 #define FX_PORT_DEFINE_BOARD_PROFILE(var_name, p_author, p_copyright, p_egg) \
@@ -112,6 +115,7 @@ extern const FxPortBoardProfile *fx_port_board(void);
         .card_stream_limit = 30u, \
         .card_stream_exhausted = UINT32_C(0x80000901), \
         .boot_drive = (uint32_t)(uint8_t)FX_TARGET_BOOT_DRIVE, \
+        .card_read_max = FX_PORT_CARD_READ_MAX, \
         .ddr_min = FX_PORT_DDR_MIN, \
         .ddr_max = FX_PORT_DDR_MAX, \
         .heap_allocate = (uintptr_t)FX_PORT_HEAP_ALLOCATE, \
@@ -181,6 +185,17 @@ extern const FxPortBoardProfile *fx_port_board(void);
             .easter_egg = (p_egg), \
         }, \
     }
+
+/* One native card-read request, capped by the target's card_read_max when set.
+ * Zf sets 511 so every read uses the firmware's partial-sector cached-copy path
+ * instead of the full-sector direct-DMA path into Core heap buffers. */
+static inline uint32_t fx_port_card_read_capped(int32_t fd, void *out, uint32_t bytes, uint32_t *done) {
+    const FxPortBoardProfile *b = fx_port_board();
+    if (!b || !b->card_read) { if (done) *done = 0u; return 1u; }
+    uint32_t room = bytes;
+    if (b->card_read_max && room > b->card_read_max) room = b->card_read_max;
+    return ((uint32_t (*)(int32_t, void *, uint32_t, uint32_t *))(uintptr_t)b->card_read)(fd, out, room, done);
+}
 
 #define FX_PORT_DEFINE_FONT_PROFILE(var_name) \
     static const FxNativeFontProfile var_name = { \

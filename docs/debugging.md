@@ -2,11 +2,11 @@
 
 ## Connection, identity, and 5-target parity
 
-Start the camera normally and enable `USB Debug` (`0x7ff7`) in the Fenestra menu. `USB Debug` is **decoupled from module activation** with full **9/9 `FX_PTP_*` capability parity (`FX_PTP_CAPABILITIES = 511`)** across all five supported EXPEED 7 targets (`zr-c110`, `zr-c200`, `z9-c532`, `z9-c533`, and `z63-c201`) — it can be toggled on and polled by the persistent Core port worker even when `Enable` is `Off` or the camera is in `Safe mode` (`B_<TAG6>.FLG`). Host tools use native PTP vendor operations (`0x95e0`–`0x95e3`); no maintenance mode, external root-shell utility, or replacement Windows driver is required. Importing a Python module does not open a device; an explicit CLI invocation opens the link.
+Start the camera normally and enable `USB Debug` (`0x7ff7`) in the Fenestra menu. `USB Debug` is **decoupled from module activation** with full **9/9 `FX_PTP_*` capability parity (`FX_PTP_CAPABILITIES = 511`)** across all four supported EXPEED 7 camera models and their six firmware profiles (`zr-c110`, `zr-c200`, `z9-c532`, `z9-c533`, `z63-c201`, and `zf-c301`) — it can be toggled on and polled by the persistent Core port worker even when `Enable` is `Off` or the camera is in `Safe mode` (`B_<TAG6>.FLG`). Host tools use native PTP vendor operations (`0x95e0`–`0x95e3`); no maintenance mode, external root-shell utility, or replacement Windows driver is required. Importing a Python module does not open a device; an explicit CLI invocation opens the link.
 
 - **Windows:** Uses WPD (`64 KiB` chunks, deterministic multi-camera matching via `WpdPtp.select_match`). COM type libraries are loaded from the system directory and generated caches go into a writable build/temp directory (never modifying read-only source trees).
 - **Linux / macOS:** Uses PyUSB/libusb (`requirements-host.txt`). Pass `--serial <serial>` or `--device-index <N>` (or set `FENESTRA_PTP_SERIAL` / `FENESTRA_PTP_DEVICE_INDEX`) when multiple cameras are connected. Kernel drivers are detached only when explicitly requested via `--detach-kernel-driver` or `FENESTRA_PTP_DETACH_KERNEL_DRIVER=1`.
-- **Profile selection:** Set `FENESTRA_PTP_PROFILE` (or `--profile`) to `zr-c110`, `zr-c200`, `z9-c532`, `z9-c533`, `z63-c201`, or `auto`. Clients validate `DeviceInfo` model/firmware (`ZR` `1.10`/`2.00`, `Z 9`/`Z9` `5.32`/`5.33`, `Z 6_3`/`Z6_3`/`Z6III` `2.01`) before establishing an `FXP2` session.
+- **Profile selection:** Set `FENESTRA_PTP_PROFILE` (or `--profile`) to `zr-c110`, `zr-c200`, `z9-c532`, `z9-c533`, `z63-c201`, `zf-c301`, or `auto`. Clients validate `DeviceInfo` model/firmware (`ZR` `1.10`/`2.00`, `Z 9`/`Z9` `5.32`/`5.33`, `Z 6_3`/`Z6_3`/`Z6III` `2.01`) before establishing an `FXP2` session.
 
 ## Transport, buffer negotiation, and lock-order contract
 
@@ -121,7 +121,7 @@ All five supported EXPEED 7 targets expose Core's generic read-only observation 
 
 | Tool | Subcommands | Key Options & Environment Variables |
 | --- | --- | --- |
-| `host/ptp_client.py` | `hello`, `status`, `identity`, `echo`, `diagnostics`, `regions`, `read-region` | `--profile {auto,zr-c110,zr-c200,z9-c532,z9-c533,z63-c201}`, `--serial`, `--device-index`, `--detach-kernel-driver`, `--timeout` (up to `300 s`) |
+| `host/ptp_client.py` | `hello`, `status`, `identity`, `echo`, `diagnostics`, `regions`, `read-region` | `--profile {auto,zr-c110,zr-c200,z9-c532,z9-c533,z63-c201,zf-c301}`, `--serial`, `--device-index`, `--detach-kernel-driver`, `--timeout` (up to `300 s`) |
 | `host/ptp_rtos.py` | `registers`, `translate`, `read`, `write`, `dump`, `status`, `execute`, `shell`, `call`, `ack`, `cancel`, `recover`, `load-exec`, `bin-list`, `bin-free` | `--binary`, `--arg`, `--keep`, `--writable`, `--slot`, `--line`, `--timeout` |
 | `host/ptp_linux.py` | `info`, `exec`, `shell`, `stat`, `get`, `put`, `maps`, `memory-read`, `memory-write` | `--agent <elf>`, `--timeout` |
 | `host/ptp_observe.py` | `describe`, `probe64`, `snapshot`, `arm`, `find`, `status`, `stop`, `read`, `release` | `--segment ADDR:LEN` (repeatable `1..16`), `--allow-disconnect`, `--period-ms`, `--duration-ms` |
@@ -134,7 +134,7 @@ python host/ptp_rtos.py load-exec --binary build/my_probe.bin --arg 0x1 --arg 0x
 python host/ptp_observe.py snapshot --segment 0x401ff000:64
 ```
 
-Turning `USB Debug` to `Off` in the Setup menu immediately revokes active USB, RTOS, Observation, and Linux debug sessions across all five supported targets (`zr-c110`, `zr-c200`, `z9-c532`, `z9-c533`, `z63-c201`).
+Turning `USB Debug` to `Off` in the Setup menu immediately revokes active USB, RTOS, Observation, and Linux debug sessions across all supported camera models and firmware profiles (`zr-c110`, `zr-c200`, `z9-c532`, `z9-c533`, `z63-c201`, `zf-c301`).
 
 ## Remote PTP over SSH
 

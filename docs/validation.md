@@ -88,7 +88,7 @@ The following physical-hardware properties cannot be closed by host emulation, s
 
 ## Compatibility Limits and Frozen v1.0 Ceilings
 
-- **Supported firmware identities:** Strictly ZR C 1.10 (`zr-c110`), ZR C 2.00 (`zr-c200`), Z9 C 5.32 (`z9-c532`), Z9 C 5.33 (`z9-c533`), and Z6III C 2.01 (`z63-c201`). Other versions require independent profiles.
+- **Supported firmware identities:** Strictly ZR C 1.10 (`zr-c110`), ZR C 2.00 (`zr-c200`), Z9 C 5.32 (`z9-c532`), Z9 C 5.33 (`z9-c533`), Z6III C 2.01 (`z63-c201`), and Zf C 3.01 (`zf-c301`). Other versions require independent profiles.
 - **Conservative v1.0 boundaries:**
   - `FX_MODULE_HEADER_FLAG_INIT_ARRAY` is supported only for native resident modules (`entry_abi == 2`) and rejected for EL0 modules (`entry_abi == 1`).
   - `FX_INTERCEPT_CODE_PATCH` is not bound to `patch_ddr` on EXPEED 7 targets in v1.0 (only ±128 MiB direct branches exist in `src/hooks.c`).

@@ -178,7 +178,7 @@ def run(*command, timeout=120):
                           stdout=subprocess.PIPE).stdout
 
 
-def link_loader(out, trampoline, continuation, *, timeout=120):
+def link_loader(out, trampoline, continuation, *, timeout=120, card_read_chunk=0):
     cc, ld, objcopy, nm = (shutil.which(name) for name in ('clang','ld.lld','llvm-objcopy','llvm-nm'))
     if not all((cc,ld,objcopy,nm)):
         raise RuntimeError('clang, ld.lld, llvm-objcopy and llvm-nm are required')
@@ -190,6 +190,8 @@ def link_loader(out, trampoline, continuation, *, timeout=120):
                  '-DFX_FREESTANDING=1','-DFX_RAM_TINY=1','-ffreestanding','-fno-builtin','-mgeneral-regs-only',
                  '-mstrict-align','-fno-stack-protector','-fno-asynchronous-unwind-tables',
                  '-ffunction-sections','-fdata-sections'] if source.suffix == '.c' else []
+        if source.suffix == '.c' and card_read_chunk:
+            flags.append(f'-DFX_BOOT_READ_CHUNK={card_read_chunk}u')
         run(cc,'--target=aarch64-none-elf',*flags,'-I',ROOT/'include','-I',out,'-c',source,'-o',obj,timeout=timeout)
         objects.append(obj)
     script = out/'bootstrap.ld'
@@ -221,7 +223,8 @@ def build(target, firmware, output, *, emit_main=False, overwrite=False, timeout
     profile, original = load(target, firmware)
     out = prepare_output_dir(output, root=ROOT, overwrite=overwrite, create=True)
     site, trampoline = native_inputs(target, profile, original, out)
-    loader = link_loader(out, trampoline, site+4, timeout=timeout)
+    card_read_chunk = int(profile.get('port', {}).get('CARD_READ_MAX', 0) or 0)
+    loader = link_loader(out, trampoline, site+4, timeout=timeout, card_read_chunk=card_read_chunk)
     offset, start = site-BASE, LOADER-BASE
     instruction = branch(site, LOADER)
     candidate = bytearray(original)

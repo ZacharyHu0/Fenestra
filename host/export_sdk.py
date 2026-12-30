@@ -102,6 +102,7 @@ def export(output,*,overwrite=False):
         '    python build_module.py /path/to/project/module.c --target z9-c532 --id my_module --output-dir /path/to/new/build\n'
         '    python build_module.py /path/to/project/module.c --target z9-c533 --id my_module --output-dir /path/to/new/build\n'
         '    python build_module.py /path/to/project/module.c --target z63-c201 --id my_module --output-dir /path/to/new/build\n'
+        '    python build_module.py /path/to/project/module.c --target zf-c301 --id my_module --output-dir /path/to/new/build\n'
         '    python build_module.py /path/to/project/module.c --portable --id my_module --output-dir /path/to/new/build\n\n'
         'Add `--portable` for cross-camera EL0 SDK modules, `--native` for target-pinned `fenestra_native_entry`, '
         '`--nor <relpath.nor>` to declare external `.nor` overlays, '

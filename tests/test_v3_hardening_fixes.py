@@ -1088,6 +1088,7 @@ int main(void) {
             "z9-c532": "z9_c532",
             "z9-c533": "z9_c532",
             "z63-c201": "z63_c201",
+            "zf-c301": "zf_c301",
         }
         for target, prof in PROFILES.items():
             cam = cam_map[target]

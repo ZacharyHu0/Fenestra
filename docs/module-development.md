@@ -84,7 +84,7 @@ python fenestra.py manifest build/manifests --target zr-c200 --card-dir build/ca
 
 Copy `build/<name>/<id>.wlm` to `A:\FENESTRA\` on slot 0 (`"A:"`). IDs are at most 31 characters (`[a-z0-9_-]`), exclude Windows reserved device names (`con`, `prn`, `aux`, `nul`, `com1`–`com9`, `lpt1`–`lpt9`), and should be `<= 8` characters on FAT32 cards. Optional `A:\FENESTRA\LOADORD.TXT` specifies deterministic activation priority ahead of alphabetical order.
 
-**Do not rely on internal Nikon NVM to persist module-driven settings:** across all five Card Ports (`zr-c110`, `zr-c200`, `z9-c532`, `z9-c533`, `z63-c201`), Fenestra monotonically latches `fx_port_nvm_guard_latch()` before the first enabled compatible `.wlm` loads, suppressing internal-Flash writes/erases to Nikon `DataService` blocks and redirecting them into `A:\FENESTRA\NVM\<TAG6>\`. Modules should still persist module-owned configuration on the memory card and re-apply extension-backed modes cleanly on boot.
+**Do not rely on internal Nikon NVM to persist module-driven settings:** across all supported Card Ports (`zr-c110`, `zr-c200`, `z9-c532`, `z9-c533`, `z63-c201`, `zf-c301`), Fenestra monotonically latches `fx_port_nvm_guard_latch()` before the first enabled compatible `.wlm` loads, suppressing internal-Flash writes/erases to Nikon `DataService` blocks and redirecting them into `A:\FENESTRA\NVM\<TAG6>\`. Modules should still persist module-owned configuration on the memory card and re-apply extension-backed modes cleanly on boot.
 
 ## Testing
 

@@ -1,7 +1,10 @@
 #include "fenestra_card_payload.h"
 #include "fenestra_memory.h"
 
-enum { POLL_MS=5u, READ_CHUNK=65536u, HARD_LOAD_CAP_MS=60000u, INITIAL_BUF_CAP=512u*1024u };
+#ifndef FX_BOOT_READ_CHUNK
+#define FX_BOOT_READ_CHUNK 65536u
+#endif
+enum { POLL_MS=5u, HARD_LOAD_CAP_MS=60000u, INITIAL_BUF_CAP=512u*1024u };
 
 #if defined(FX_RAM_TINY)
 static uint32_t crc32_step(uint32_t crc,const void *data,uint32_t bytes) {
@@ -160,7 +163,7 @@ static FxResult read_body(const FxCardBootIO *io,uint32_t minimum,uint32_t maxim
         if(read_expired(now,began,last_progress,timeout,hard_cap))return FX_TIMEOUT;
         if((i&7u)==0u && io->mount_state(io->context)!=FX_CARD_MOUNT_READY)return FX_IO;
         uint32_t requested=maximum+1u-loaded,actual=0u;
-        if(requested>READ_CHUNK)requested=READ_CHUNK;
+        if(requested>FX_BOOT_READ_CHUNK)requested=FX_BOOT_READ_CHUNK;
         if(loaded+requested>*cap_io) {
             uint32_t next_cap=*cap_io;
             uint32_t limit=maximum+1u;

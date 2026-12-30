@@ -978,6 +978,11 @@ def verify_single_target_rom(target: str, rom: bytes, *, root: Path = ROOT) -> d
         usb_send_va, usb_notify_va = 0x40C9EC0C, port['USB_HELPER_3']
         pool_base, pool_bytes = 0xA0F000000, 0x7FF000
         usb_init_va, release_zero_offset = 0x40C9FBB0, True
+    elif target.startswith('zf-'):
+        usb_alloc_va, usb_free_va, usb_offset_va = 0x40CA0B24, 0x40CA0CD4, 0x40CA0E50
+        usb_send_va, usb_notify_va = 0x40CA00CC, 0x4123A470
+        pool_base, pool_bytes = 0xA14C00000, 0xFFF000
+        usb_init_va, release_zero_offset = 0x40CA0EC4, False
     else:
         usb_alloc_va, usb_free_va, usb_offset_va = 0x40C9F4D4, 0x40C9F6A4, 0x40C9F864
         usb_send_va, usb_notify_va = 0x40C9EAD8, 0x41634A40
@@ -1039,6 +1044,8 @@ def verify_single_target_rom(target: str, rom: bytes, *, root: Path = ROOT) -> d
         ptp_buf_va, ptp_len_va, ptp_recv_va = am['PTP_BUF_FN'], am['PTP_LEN_FN'], am['PTP_RECV_FN']
     elif target.startswith('z9-'):
         ptp_buf_va, ptp_len_va, ptp_recv_va = 0x407E337C, 0x407E33B8, 0x407E375C
+    elif target.startswith('zf-'):
+        ptp_buf_va, ptp_len_va, ptp_recv_va = 0x407F55DC, 0x407F5618, 0x407F59BC
     else:
         ptp_buf_va, ptp_len_va, ptp_recv_va = 0x40831300, 0x4083133C, 0x408316C0
 

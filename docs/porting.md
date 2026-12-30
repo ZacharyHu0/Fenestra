@@ -2,7 +2,7 @@
 
 ## Target definition and prerequisites
 
-A port targets an exact camera model, firmware revision, and original application SHA-256. The five supported EXPEED 7 profiles (`zr-c110`, `zr-c200`, `z9-c532`, `z9-c533`, and `z63-c201`) share one byte-identical universal Core (`BOOT.BIN`), while each firmware has independently verified startup events, menu namespaces, function ABIs, Safe Format / `DataService` NVM Guard / NOR specs, and MMU/task interfaces. Never copy raw addresses between sibling bodies or minor firmware updates (see [Engineering lessons and permanent invariants](engineering-lessons.md)).
+A port targets an exact camera model, firmware revision, and original application SHA-256. The six supported EXPEED 7 firmware profiles across four camera models (`zr-c110`, `zr-c200`, `z9-c532`, `z9-c533`, `z63-c201`, and `zf-c301`) share one byte-identical universal Core (`BOOT.BIN`), while each firmware has independently verified startup events, menu namespaces, function ABIs, Safe Format / `DataService` NVM Guard / NOR specs, and MMU/task interfaces. Never copy raw addresses between sibling bodies or minor firmware updates (see [Engineering lessons and permanent invariants](engineering-lessons.md)).
 
 Prepare the unencrypted stock `MAIN`/`EG` application image (or `128 MiB` `P0` SPI NOR dump via AnyZCam), its full SHA-256 digest, LLVM (`clang`, `ld.lld`, `llvm-objcopy`, `llvm-nm`, `llvm-size`), and a target test environment. Keep firmware dumps, disassembly, and vendor tables strictly in local gitignored `inputs/` directories.
 
@@ -12,7 +12,7 @@ Respect the hard binary layer boundaries enforced by `host/verify_architecture_b
 
 - **Frozen Card Loader (`card-loader`, `src/card_boot_{entry,native}.c`, `src/card_payload.c`, `src/memory.c`, `host/build_card_loader.py`)**: per-target `<= 8,192 B` binary (`0x401fd000..0x401ff000`, currently `8,056 B` synthetic / `8,104–8,112 B` across all 5 stock ROMs with `80–88 B` headroom, `data_bss = 0`, `simd_fp = 0`; control page at `0x401ff000..0x40200000`). Preserves slot 0 (`boot_drive`) exclusive boot, `FNB3+FPI1` PIE DDR loading (`<= 16 MiB`, `R_AARCH64_RELATIVE`, W^X `protect_rx`), `FxCardPayloadBoot` v3 (`144 B`, `loader_abi = 3`, `loader_flags = 0x7f`), `COMMITTING`/`ABORT`/`COMMIT_UNCERTAIN` linearization, and `10 s` idle / `30 s` hard progress-lease timeouts.
 - **Universal PIE Core (`card-core`, `128` TUs in `CORE_SHARED_SOURCES`, `0` `PORT_COMMON_SOURCES`, `BOOT.BIN`)**: camera-agnostic and byte-identical across all EXPEED 7 targets. Never add `#ifdef` model branches, camera-specific addresses, or single-body capture/trace hooks to Core. All shared runtime updates ship as a single `BOOT.BIN` drop-in with zero Port rebuilds under `FxCorePort v4` (`"FXPORT-ABI-v4:"`).
-- **Thin Pure-Data Port (`card-port`, `targets/<target>.json` + `src/platform/<target>/`)**: strictly **`<= 24 KiB`**, **`<= 25` Core IAT imports**, **`0` Core runtime C functions compiled into the Port ELF** (all 5 current EXPEED 7 thin Ports measure `21,308–21,328 B`, `22` imports, `52` routes, `1,248 B` veneer island). Every Port must supply a unique `FxPortBoardProfile.record_identity` so shared multi-camera cards isolate startup journals cleanly.
+- **Thin Pure-Data Port (`card-port`, `targets/<target>.json` + `src/platform/<target>/`)**: strictly **`<= 24 KiB`**, **`<= 25` Core IAT imports**, **`0` Core runtime C functions compiled into the Port ELF** (all current EXPEED 7 thin Ports (six firmware profiles) measure `21,284–21,328 B`, `22` imports, `52` routes, `1,248 B` veneer island). Every Port must supply a unique `FxPortBoardProfile.record_identity` so shared multi-camera cards isolate startup journals cleanly.
 
 ## 1. Author a declarative target profile (`targets/<target>.json`)
 
@@ -24,11 +24,11 @@ First run the structural locator against the unencrypted stock `MAIN`/`EG` image
 python fenestra.py locate-profile --firmware inputs/new-main.bin --output build/located-profile.json
 ```
 
-Pass `--compare-target zr-c110`, `--compare-target zr-c200`, `--compare-target z9-c532`, `--compare-target z9-c533`, or `--compare-target z63-c201` to cross-check against an existing firmware. Then create `targets/<target>.json` specifying:
+Pass `--compare-target zr-c110`, `--compare-target zr-c200`, `--compare-target z9-c532`, `--compare-target z9-c533`, or `--compare-target z63-c201`, or `--compare-target zf-c301` to cross-check against an existing firmware. Then create `targets/<target>.json` specifying:
 
 - **Identity & metadata**: `model`, `version`, `size`, full `sha256` (unique 24-bit `<TAG6>` verified by `validate_unique_firmware_tags()`), `module_identity` (`= sha256` for all new targets), `record_identity`, `boot_drive` (slot 0 exclusive, default `'A'`), optional `ddr_range`, and `about` metadata (`port_version`, `port_author`, `port_copyright`).
 - **Deliverable & descriptor fields**: `zplugin` (`vendor`, `model`, `firmware`, `region`, `base`, `unit_bytes`, `name`, `loader_name`), `build`, `ptp_identity`, `card_boot_hooks`, `card_capacity`, `port` constants (emitted automatically into generated `bindings/platform_port_profile.h`).
-- **Hardware protection & NOR tables**: `safe_format` (`format_site`, `format_mbr_site`, `mkdir`, `rmdir`, `setattr`, `media_dirs`, preimages), `nvm_guard` (5 NVM hooks, block table VA/count, guarded `block_ids`, preimages), `nor_layout_offset`, `nor_access`, `nor_resource`, `nor_cpu`, `functions` (native named bindings — e.g. `86` on ZR, `85` on Z9, `80` on Z6III), `tables`, and `native_pages`.
+- **Hardware protection & NOR tables**: `safe_format` (`format_site`, `format_mbr_site`, `mkdir`, `rmdir`, `setattr`, `media_dirs`, preimages), `nvm_guard` (5 NVM hooks, block table VA/count, guarded `block_ids`, preimages), `nor_layout_offset`, `nor_access`, `nor_resource`, `nor_cpu`, `functions` (native named bindings — e.g. `86` on ZR, `85` on Z9, `80` on Z6III and Zf), `tables`, and `native_pages`.
 
 Validate the new JSON descriptor immediately with `python -m unittest tests/test_profile_registry.py` (`validate_target_descriptors()`).
 

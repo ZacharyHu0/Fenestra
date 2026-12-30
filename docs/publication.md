@@ -8,7 +8,7 @@ PolyForm Noncommercial License 1.0.0 is a noncommercial source-available license
 
 ## Submitting changes
 
-Describe the problem, reproduction conditions, resulting behavior, and verification scope in a pull request. Evaluate shared-core changes across all five supported EXPEED 7 targets (`zr-c110`, `zr-c200`, `z9-c532`, `z9-c533`, and `z63-c201`). Put platform differences strictly in declarative `targets/<target>.json` profiles and thin pure-data Ports (`<= 24 KiB`, `<= 25` Core IAT imports, `0` Core C functions). Review [Engineering lessons and permanent invariants](engineering-lessons.md) before modifying concurrency, MMU, loader, or ABI code.
+Describe the problem, reproduction conditions, resulting behavior, and verification scope in a pull request. Evaluate shared-core changes across all four supported EXPEED 7 camera models and their six firmware profiles (`zr-c110`, `zr-c200`, `z9-c532`, `z9-c533`, `z63-c201`, and `zf-c301`). Put platform differences strictly in declarative `targets/<target>.json` profiles and thin pure-data Ports (`<= 24 KiB`, `<= 25` Core IAT imports, `0` Core C functions). Review [Engineering lessons and permanent invariants](engineering-lessons.md) before modifying concurrency, MMU, loader, or ABI code.
 
 Update headers, packers, tests, and documentation together when changing an interface or format (and run `tests/test_docs_ground_truth_sync.py` to prevent doc drift). Use synthetic inputs in examples and tests; keep original firmware images local.
 
@@ -18,7 +18,7 @@ Include project source, the standalone SDK, module examples, maintained document
 
 ## Preparing a release
 
-1. Pin the source revision, confirm all five target profiles (`zr-c110`, `zr-c200`, `z9-c532`, `z9-c533`, `z63-c201`) and stock firmware SHA-256 digests, and verify `NOTICE` matches `include/fenestra_about.h`.
+1. Pin the source revision, confirm all six firmware profiles (`zr-c110`, `zr-c200`, `z9-c532`, `z9-c533`, `z63-c201`, `zf-c301`) and stock firmware SHA-256 digests, and verify `NOTICE` matches `include/fenestra_about.h`.
 2. Normalize tracked text files to LF (`\n`) line endings so Windows and Linux checkouts hash identically, then update `SOURCE-INVENTORY.json`.
 3. Run all mandatory release gates:
    - `python -B verify_source.py --distribution`

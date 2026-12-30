@@ -2,18 +2,18 @@
 
 The shared universal Core (`BOOT.BIN`) implements unified transparent `SOLID + SNOR_USER + Live DDR` `.nor` substitution (`FNOR` v1/v2, `camera.nor.redirect/v1`) as well as the lower-level `camera.nor/v1` and `FNR1`/`FNR2` range/snapshot primitives. Each thin Port supplies only verified original-source windows, RTOS request-mutex descriptors, and **8 NOR interception routes** derived declaratively from `targets/<target>.json`. Replacement locations and content come exclusively from modules and external card `.nor` files — never hardcoded in camera profiles.
 
-## Original-code evidence (all 5 targets)
+## Original-code evidence (all supported firmware profiles)
 
-Each original firmware image is checked by its complete application SHA-256 before bindings are generated. `host/inspect_nor_access.py`, `host/inspect_nor_resource.py`, and `host/inspect_nor_cpu.py` independently verify mutex creation/storage, the five request wrappers, resource getters, DMA submit/translate paths, and MMU mutator entrypoints across all five supported EXPEED 7 profiles (`zr-c110`, `zr-c200`, `z9-c532`, `z9-c533`, `z63-c201`):
+Each original firmware image is checked by its complete application SHA-256 before bindings are generated. `host/inspect_nor_access.py`, `host/inspect_nor_resource.py`, and `host/inspect_nor_cpu.py` independently verify mutex creation/storage, the five request wrappers, resource getters, DMA submit/translate paths, and MMU mutator entrypoints across all supported EXPEED 7 firmware profiles (`zr-c110`, `zr-c200`, `z9-c532`, `z9-c533`, `z63-c201`, `zf-c301`):
 
-| Binding | `zr-c110` | `zr-c200` | `z9-c532` & `z9-c533` *(note 1)* | `z63-c201` |
-| --- | --- | --- | --- | --- |
-| `nor_layout_offset` (in `MAIN`/`EG`) | `0x53b3280` | `0x5491ce0` | `0x4db9d80` | `0x5464268` |
-| Request mutex RAM slot | `0xa030f0348` | `0xa031c2348` | `0xa02f3faf8` | `0xa03054d58` |
-| Callback RAM slot | `0xa030f0340` | `0xa031c2340` | `0xa02f3faf0` | `0xa03054d50` |
-| Release mutex (`mutex_unlock`) | `0x401805a4` | `0x401805a4` | `0x4018058c` | `0x40185d18` |
-| Callback-request wrapper | `0x40eb2148` | `0x40eb2090` | `0x40ca87b4` | `0x40ca8660` |
-| Callback `post` / `clear` | `0x40eb1e04` / `0x40eb1e44` | `0x40eb1d4c` / `0x40eb1d8c` | `0x40ca8470` / `0x40ca84b0` | `0x40ca831c` / `0x40ca835c` |
+| Binding | `zr-c110` | `zr-c200` | `z9-c532` & `z9-c533` *(note 1)* | `z63-c201` | `zf-c301` |
+| --- | --- | --- | --- | --- | --- |
+| `nor_layout_offset` (in `MAIN`/`EG`) | `0x53b3280` | `0x5491ce0` | `0x4db9d80` | `0x5464268` | `0x4b2dc20` |
+| Request mutex RAM slot | `0xa030f0348` | `0xa031c2348` | `0xa02f3faf8` | `0xa03054d58` | `0xa03044d58` |
+| Callback RAM slot | `0xa030f0340` | `0xa031c2340` | `0xa02f3faf0` | `0xa03054d50` | `0xa03044d50` |
+| Release mutex (`mutex_unlock`) | `0x401805a4` | `0x401805a4` | `0x4018058c` | `0x40185d18` | `0x4018058c` |
+| Callback-request wrapper | `0x40eb2148` | `0x40eb2090` | `0x40ca87b4` | `0x40ca8660` | `0x40ca9938` |
+| Callback `post` / `clear` | `0x40eb1e04` / `0x40eb1e44` | `0x40eb1d4c` / `0x40eb1d8c` | `0x40ca8470` / `0x40ca84b0` | `0x40ca831c` / `0x40ca835c` | `0x40ca95f4` / `0x40ca9634` |
 
 Normal write, erase, device-ID, and callback requests hold the NOR request mutex until their worker acknowledges completion. The worker coordinates peer tasks, masks IRQs, executes the operation, resumes peers, and signals completion. The callback-request wrapper is recorded as evidence and fixed against its stock mutex-ordering race, **not exported or called by the read service**.
 

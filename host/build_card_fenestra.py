@@ -297,10 +297,20 @@ def _write_core_exports_asm(out: Path, export_rows: list[tuple[int, str]]) -> Pa
     return export_src
 
 
-def build_core(destination, *, overwrite=False, timeout=180):
+def core_defines(card_read_chunk=0):
+    """Core compile defines; positive card_read_chunk caps each fx_card_boot_read() request."""
+    chunk = int(card_read_chunk or 0)
+    if chunk < 0:
+        raise ValueError('card_read_chunk must be >= 0')
+    defines = (*FEATURES, 'FX_UNIVERSAL_CORE=1')
+    return defines + ((f'FX_BOOT_READ_CHUNK={chunk}u',) if chunk else ())
+
+
+def build_core(destination, *, overwrite=False, timeout=180, card_read_chunk=0):
     out = new_output(destination, overwrite=overwrite)
     core_sources = (*SHARED, 'src/core_port.c', 'src/card_payload.c')
-    objs = compile_pie_sources(out, 'main', core_sources, defines=(*FEATURES, 'FX_UNIVERSAL_CORE=1'), timeout=timeout)
+    defines = core_defines(card_read_chunk)
+    objs = compile_pie_sources(out, 'main', core_sources, defines=defines, timeout=timeout)
 
     export_names = defined_object_functions(objs)
     export_rows = sorted(((symbol_hash64(n), n) for n in export_names), key=lambda r: r[0])
@@ -309,7 +319,7 @@ def build_core(destination, *, overwrite=False, timeout=180):
             raise ValueError(f'64-bit Core export hash collision: {export_rows[i - 1][1]} vs {export_rows[i][1]}')
 
     export_src = _write_core_exports_asm(out, export_rows)
-    export_obj = compile_pie_sources(out, 'exports', (export_src,), defines=(*FEATURES, 'FX_UNIVERSAL_CORE=1'), timeout=timeout)
+    export_obj = compile_pie_sources(out, 'exports', (export_src,), defines=defines, timeout=timeout)
 
     elf, pie, table = link_pie(
         out, 'main', (*objs, *export_obj), 'fx_universal_core_start',
@@ -338,6 +348,7 @@ def build_core(destination, *, overwrite=False, timeout=180):
         rw_file_bytes=pie['rw_file_bytes'], rw_mem_bytes=pie['rw_mem_bytes'],
         total_mem_bytes=pie['total_mem_bytes'], reloc_count=len(pie['relocs']),
         export_count=len(exports), entry=entry, exports=exports,
+        card_read_chunk=int(card_read_chunk or 0),
     )
     (out / 'core.json').write_text(json.dumps(report, indent=2) + '\n', encoding='ascii')
     return {key: value for key, value in report.items() if key != 'exports'}

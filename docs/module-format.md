@@ -11,7 +11,7 @@ This specification accompanies `include/fenestra_module.h`, `include/fenestra_mo
 | `12` | `4` | Header length `header_bytes`: `128` in v1; `128` or `144..256` (8-byte aligned) in v2–v4 (`168` when `FX_MODULE_HEADER_FLAG_LIFECYCLE` is set) |
 | `16` | `4` | ABI: `1` |
 | `20` | `4` | ISA: `1` (AArch64) |
-| `24` | `32` | Target `module_identity` from `targets/<target>.json` (`= application_sha256` on `zr-c200`, `z9-c532`, `z9-c533`, `z63-c201`; legacy pinned C 1.10 constant on `zr-c110`) or `PORTABLE_MODULE_IDENTITY` (`291935340688d84ad805ade415ed1e13c18f760129bf3d2f228a91183d4281c7`) for `--portable` EL0 SDK modules |
+| `24` | `32` | Target `module_identity` from `targets/<target>.json` (`= application_sha256` on `zr-c200`, `z9-c532`, `z9-c533`, `z63-c201`, `zf-c301`; legacy pinned C 1.10 constant on `zr-c110`) or `PORTABLE_MODULE_IDENTITY` (`291935340688d84ad805ade415ed1e13c18f760129bf3d2f228a91183d4281c7`) for `--portable` EL0 SDK modules |
 | `56` | `32` | SHA-256 of `[128, end of file)` (covers extended header bytes `[128, header_bytes)`, descriptor tables, and payload; runtime TOCTOU pinning hashes `[0, end)` in one pass via `fx_module_inspect_with_digest()`) |
 | `88` | `4` | Total package bytes (format/parser ceiling: `64 MiB`) |
 | `92` | `4` | Total loaded-image bytes (`64 MiB` EL0, `128 MiB` EL1 v4) |
@@ -40,6 +40,7 @@ This specification accompanies `include/fenestra_module.h`, `include/fenestra_mo
 | `z9-c532` | `6380ded18395ce11cb327c766721274c85127d2cf1a1e887ee60e3d156810bdd` (`= application_sha256`) |
 | `z9-c533` | `21ee53fe528b05099719723396134c8adf76a4491c33de61cc89c0ce4a872010` (`= application_sha256`) |
 | `z63-c201` | `d78e4d0358f550d9f3a3a9da3a8beee314a3b90de8bcc13117e029f7821cf252` (`= application_sha256`) |
+| `zf-c301` | `6891edd22d9a40042e4718480d29082682bbd12aea172c51f4f164b97f74fe08` (`= application_sha256`) |
 | `--portable` (EL0 only) | `291935340688d84ad805ade415ed1e13c18f760129bf3d2f228a91183d4281c7` (`PORTABLE_MODULE_IDENTITY`) |
 
 ## Segment and Relocation Tables

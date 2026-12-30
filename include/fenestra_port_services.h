@@ -115,7 +115,7 @@ typedef struct FxPortBoardProfile {
     uint32_t card_stream_limit;
     uint32_t card_stream_exhausted;
     uint32_t boot_drive;
-    uint32_t reserved0;
+    uint32_t card_read_max;   /* 0 = uncapped; else max bytes per native card_read request */
     uint64_t ddr_min, ddr_max;
 
     uintptr_t heap_allocate, heap_release;

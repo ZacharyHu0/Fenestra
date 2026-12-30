@@ -136,6 +136,8 @@ def main():
     core.add_argument('--output', type=Path, required=True)
     core.add_argument('--overwrite', action='store_true', help='replace an existing --output directory')
     core.add_argument('--timeout', type=int, default=180, help='per-tool compiler/linker timeout in seconds (default: 180)')
+    core.add_argument('--card-read-chunk', type=int, default=0,
+                      help='max bytes per native card-read request baked into BOOT.BIN (0 = compiled default 65536)')
     port.add_argument('--core', type=Path, required=True)
     port.add_argument('--output', type=Path, required=True)
     port.add_argument('--overwrite', action='store_true', help='replace an existing --output directory')
@@ -283,7 +285,8 @@ def main():
         return
     if args.command in ('card-core', 'card-port'):
         from build_card_fenestra import build_core, build_port
-        report = (build_core(args.output, overwrite=args.overwrite, timeout=args.timeout) if args.command == 'card-core'
+        report = (build_core(args.output, overwrite=args.overwrite, timeout=args.timeout,
+                             card_read_chunk=args.card_read_chunk) if args.command == 'card-core'
                   else build_port(args.target, args.firmware, args.core, args.output,
                                   overwrite=args.overwrite,
                                   timeout=args.timeout))

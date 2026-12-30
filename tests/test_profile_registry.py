@@ -21,7 +21,7 @@ class ProfileRegistryTests(unittest.TestCase):
         import target_c110
 
         targets = reg.list_targets(ROOT)
-        self.assertEqual(targets, ('zr-c110', 'zr-c200', 'z9-c532', 'z9-c533', 'z63-c201'))
+        self.assertEqual(targets, ('zr-c110', 'zr-c200', 'z9-c532', 'z9-c533', 'z63-c201', 'zf-c301'))
         self.assertEqual(reg.default_target(ROOT), 'zr-c110')
         # Legacy policy file targets/nikon-zr.json remains intact and ignored by v1 registry.
         legacy = target_c110.load_profile(ROOT)
@@ -37,7 +37,7 @@ class ProfileRegistryTests(unittest.TestCase):
                 (tdir / p.name).write_bytes(p.read_bytes())
             doc = json.loads((ROOT / 'targets/z9-c532.json').read_text(encoding='utf-8'))
             doc['target'] = 'z8-c200'
-            doc['order'] = 60
+            doc['order'] = 70
             doc['default'] = False
             doc['model'] = 'Nikon Z8'
             doc['version'] = 'C 2.00'

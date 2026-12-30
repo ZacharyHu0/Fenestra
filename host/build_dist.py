@@ -110,7 +110,16 @@ def build_dist(
     try:
         core_dir = work / 'card-core'
         timeout_kw = {'timeout': timeout} if timeout is not None else {}
-        core_report = build_card_core(core_dir, **timeout_kw)
+        # One shared Core serves every target in the bundle, so cap its card reads at
+        # the smallest non-zero per-target port.CARD_READ_MAX (e.g. 511 for zf-c301).
+        read_chunks = [int(PROFILES[target].get('port', {}).get('CARD_READ_MAX', 0) or 0)
+                       for target in targets_firmwares]
+        read_chunks = [chunk for chunk in read_chunks if chunk > 0]
+        core_card_read_chunk = min(read_chunks) if read_chunks else 0
+        if core_card_read_chunk:
+            core_report = build_card_core(core_dir, card_read_chunk=core_card_read_chunk, **timeout_kw)
+        else:
+            core_report = build_card_core(core_dir, **timeout_kw)
         shared_boot_rel = f'FENESTRA/{SHARED_BOOT_FILENAME}'
         shared_boot_bytes = (core_dir / shared_boot_rel).read_bytes()
         atomic_new(staging / 'card' / shared_boot_rel, shared_boot_bytes)
@@ -234,6 +243,7 @@ def build_dist(
             targets=sorted(targets_firmwares.keys()),
             core_sha256=core_report['core_sha256'],
             core_bytes=core_report['core_bytes'],
+            core_card_read_chunk=core_card_read_chunk,
             license_files=list(license_files),
             arena_budget=dict(
                 address=ADDRESS,

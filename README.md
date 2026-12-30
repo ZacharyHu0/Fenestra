@@ -10,9 +10,11 @@ This repository contains the universal Core, thin per-target Ports, standalone C
 
 ## USB Debug
 
-USB Debugging is designed to provide authorized entities with full access to the camera body. `USB Debug` is decoupled from module activation with full 9/9 `FX_PTP_*` capability parity (`FX_PTP_CAPABILITIES = 511`) across all five supported EXPEED 7 targets, and can be enabled independently even when `Enable` is `Off` or the camera is in `Safe mode`.
+USB Debugging is designed to provide authorized entities with full access to the camera body. `USB Debug` is decoupled from module activation with full 9/9 `FX_PTP_*` capability parity (`FX_PTP_CAPABILITIES = 511`) across all four supported EXPEED 7 camera models (six firmware profiles), and can be enabled independently even when `Enable` is `Off` or the camera is in `Safe mode`.
 
 ## Supported targets
+
+Four camera models are supported (Nikon ZR, Z9, Z6III, and Zf); multiple supported firmware versions for the same model are counted separately, giving six firmware profiles below (ZR: 2, Z9: 2, Z6III: 1, Zf: 1).
 
 | Profile | Camera / Firmware | Stock `MAIN`/`EG` bytes | `<TAG6>` | Thin Port (`P_<TAG6>.BIN`) | AnyZCam deliverables |
 | --- | --- | ---: | --- | --- | --- |
@@ -21,6 +23,7 @@ USB Debugging is designed to provide authorized entities with full access to the
 | `z9-c532` | Nikon Z9 C 5.32 | `81,823,629` | `6380DE` | `21,308 B` (`22` imports, `52` routes) | `z9-fenestra-c532-loader.zplugin` + `BOOT.BIN` + `PORTS/P_6380DE.BIN`, `z9-fenestra-c532.zplugin` |
 | `z9-c533` | Nikon Z9 C 5.33 | `81,823,629` | `21EE53` | `21,308 B` (`22` imports, `52` routes) | `z9-fenestra-c533-loader.zplugin` + `BOOT.BIN` + `PORTS/P_21EE53.BIN`, `z9-fenestra-c533.zplugin` |
 | `z63-c201` | Nikon Z6III C 2.01 | `88,830,367` | `D78E4D` | `21,328 B` (`22` imports, `52` routes) | `z6iii-fenestra-c201-loader.zplugin` + `BOOT.BIN` + `PORTS/P_D78E4D.BIN`, `z6iii-fenestra-c201.zplugin` |
+| `zf-c301` | Nikon Zf C 3.01 | `79,144,341` | `6891ED` | `21,284 B` (`22` imports, `52` routes) | `zf-fenestra-c301-loader.zplugin` + `BOOT.BIN` + `PORTS/P_6891ED.BIN`, `zf-fenestra-c301.zplugin` |
 
 Other firmware versions require their own validated declarative profile under `targets/<target>.json`. Fenestra `Enable` (boot-time module activation) defaults to `Off`; existing card settings remain effective, `Settings` (`Virtual` / `Volatile` / `Clearing` / `Cleared` / `Normal` in card-boot mode) reports live Card-Backed Virtual NVM status alongside `Clear virtual NVM`, `About` (`0x7ffc -> 0x7002`) displays the 7-row version/port/license/credits view, and `USB Debug` can be toggled independently while modules are inactive or in `Safe mode`. See [AnyZCam installation and `.zplugin` deliverables](docs/anyzcam.md) for the Card-boot vs. Standalone Embedded feature comparison (`Safe format` and `DataService` NVM guard are Card-boot features).
 
@@ -60,7 +63,7 @@ A platform port targets an exact camera model and firmware build. Start with [Ar
 5. **Bring up and validate in stages.** Verify static/ROM contracts, sanitizer/concurrency suites, Unicorn binary lifecycle/chaos, and QEMU full-system tests before hardware bring-up; separate offline verification from physical-device results (`physical_qualified: false` until verified on target hardware). Follow [Testing and compatibility](docs/validation.md) and [Debugging](docs/debugging.md).
 6. **Validate modules and prepare clean-room distribution.** Build `examples/hello/` and `modules/demo/` for the new target, verify `verify_source.py --distribution`, and follow [Contributing and releases](docs/publication.md).
 
-For a module targeting an already supported profile, begin with [Module development](docs/module-development.md) and [API reference](docs/api-reference.md). Pure EL0 SDK modules can be built once with `--portable` to run across all five supported camera firmwares.
+For a module targeting an already supported profile, begin with [Module development](docs/module-development.md) and [API reference](docs/api-reference.md). Pure EL0 SDK modules can be built once with `--portable` to run across all supported camera models and firmware versions.
 
 ## Documentation
 

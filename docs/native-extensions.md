@@ -42,9 +42,9 @@ Native code may install callbacks, atomic pointer hooks (`fenestra_native_hook.h
   When eligible, `fx_resident_reclaim()` drains Dekker `slot_readers == 0`, restores DDR `FX_READ | FX_WRITE` permissions on the image before freeing, destroys owner state, and reclaims 100% of module memory. If **any** hook, callback, UI handle, extension, or binding remains active, reclamation is skipped fail-closed and storage stays safely pinned until reboot.
 - **`dormant`:** skipped at boot (`0` reads on `INDEX.FXC` hit, `0 B` RAM).
 
-## Build and use (all 5 targets)
+## Build and use (all supported camera models and firmware profiles)
 
-Native `v4` modules bind to an exact firmware target (`zr-c110` and `zr-c200` expose `86` profile native functions; `z9-c532` and `z9-c533` expose `85`, omitting `native.string.length`; `z63-c201` exposes `80`, omitting `native.string.length` and the 5 `camera.sensor.*` bindings — see [API reference](api-reference.md)):
+Native `v4` modules bind to an exact firmware target (`zr-c110` and `zr-c200` expose `86` profile native functions; `z9-c532` and `z9-c533` expose `85`, omitting `native.string.length`; `z63-c201` exposes `80`, omitting `native.string.length` and the 5 `camera.sensor.*` bindings; `zf-c301` exposes `80` with the same function set as `z63-c201` — see [API reference](api-reference.md)):
 
 ```sh
 python fenestra.py module examples/native-resident/module.c --native --id nat_zrc110 --target zr-c110 --output-dir build/native-zr-c110

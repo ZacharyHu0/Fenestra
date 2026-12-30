@@ -1,6 +1,6 @@
 # Card boot loader, Core, and Port ABI
 
-Without modifying Nikon's `LOADER` partition (`[0x40000000, 0x40160000)`), the `MAIN` two-tier Frozen Card Loader (`loader_abi = 3`, reserved at `0x401fd000..0x401ff000`, hard ceiling `8,192 B`, currently `8,056 B` synthetic / `8,104 B` on `zr-c110`, `zr-c200`, `z63-c201` (`+88 B` headroom) / `8,112 B` on `z9-c532`, `z9-c533` (`+80 B` headroom), `data_bss = 0`, `simd_fp = 0`, followed by the `0x401ff000..0x40200000` control page) intercepts `system_dispatch` (`0x40f760e4` `zr-c110` / `0x40f777fc` `zr-c200` / `0x40d65a98` `z9-c532` & `z9-c533` / `0x40d66ef0` `z63-c201`) early in boot.
+Without modifying Nikon's `LOADER` partition (`[0x40000000, 0x40160000)`), the `MAIN` two-tier Frozen Card Loader (`loader_abi = 3`, reserved at `0x401fd000..0x401ff000`, hard ceiling `8,192 B`, currently `8,056 B` synthetic / `8,104 B` on `zr-c110`, `zr-c200`, `z63-c201`, `zf-c301` (`+88 B` headroom) / `8,112 B` on `z9-c532`, `z9-c533` (`+80 B` headroom), `data_bss = 0`, `simd_fp = 0`, followed by the `0x401ff000..0x40200000` control page) intercepts `system_dispatch` (`0x40f760e4` `zr-c110` / `0x40f777fc` `zr-c200` / `0x40d65a98` `z9-c532` & `z9-c533` / `0x40d66ef0` `z63-c201` / `0x40d64e7c` `zf-c301`) early in boot.
 
 Pre-power `DRIVE_STATUS` `PENDING` (`0x80001003` / `0x80001005`) passes straight through Step-4 (`Create2nd`, `Initialize2nd`, which run under Nikon's `2,000 ms` `AppSeq` cross-worker barrier) and early readiness hooks (`AllAppReadySyncHook`, `AppFirstStartCompleteSyncHook`, `AppFirstStartComplete`) with `0` wait cycles, `0` MMU/heap/task touches, and `phase == 0`. When `"A:"` is already `READY` at Step-4 (for example, warm reboot), the loader spawns the worker once and caps its Step-4 wait at `<= 600 ms` (`STEP4_BARRIER_MS = 600`, `121` polls @ `5 ms`) without aborting an active worker, deferring full progress-lease completion to post-Step-6 readiness hooks. On cold boots where `"A:"` mounts after `PowerOnBoot`, `PowerOnBoot` stamps `CTRL+48` (`power_on_ms | 1`) under Nikon's stock `Sysc` benaphore (`FX_BOOT_SYSC_LOCK_OBJ`), and slot-0 (`[msg+40] == 0`) `CardMountComplete` spawns the worker and runs the full progress-lease barrier if within `10,000 ms` (`POWER_WINDOW_MS`) of `PowerOnBoot`. Mid-session hot-insertion is blocked by latching `SKIPPED` on slot-0 `CardInsert` / `CardMountError` (while `phase == 0`) and on any `CardMountComplete` past `POWER_WINDOW_MS`; slot-1 (`[msg+40] != 0`) events are ignored.
 
@@ -86,6 +86,8 @@ python fenestra.py card-port --target z9-c533 --firmware inputs/z9-c533-main.bin
 python fenestra.py card-port --target z63-c201 --firmware inputs/z63-c201-main.bin --core build/fenestra-card-core --output build/z63-c201-card
 ```
 
+Per-target `port.CARD_READ_MAX` (for example `511` on `zf-c301`, whose stock card-read path switches to direct sector DMA for requests of 512 B or more) is passed as `-DFX_BOOT_READ_CHUNK=<n>u` to both the Frozen Card Loader build and the shared Core build, capping every `fx_card_boot_read()` request. A multi-target `fenestra.py dist` bundle compiles its single shared Core with the smallest non-zero `CARD_READ_MAX` across the bundled targets; standalone `fenestra.py card-core --card-read-chunk <n>` sets the same cap explicitly (default `0` leaves the compiled default `65536`).
+
 Merging onto one shared memory card (inserted into **slot 0 `"A:"`**, exFAT or FAT32):
 
 ```text
@@ -112,7 +114,7 @@ FENESTRA/
 
 ## In-camera Safe Format card protection (media-cleanup mode)
 
-Safe Format is a **Fenestra-preserving media-cleanup mode** — **not** a filesystem repair or partition formatter. All five Card Ports hook both stock `PrFILE2` format entrypoints (preimage-pinned in `host/inspect_card_format.py`):
+Safe Format is a **Fenestra-preserving media-cleanup mode** — **not** a filesystem repair or partition formatter. All supported Card Ports (six firmware profiles) hook both stock `PrFILE2` format entrypoints (preimage-pinned in `host/inspect_card_format.py`):
 
 | Target | Logical Format (`cmd 0x18`) | MBR + Partition Format (`cmd 0x1e`) | Allowed Media Dirs |
 | --- | --- | --- | --- |
@@ -121,6 +123,7 @@ Safe Format is a **Fenestra-preserving media-cleanup mode** — **not** a filesy
 | `z9-c532` | `0x402dd304` | `0x402e19ac` | `DCIM`, `MISC` |
 | `z9-c533` | `0x402dd304` | `0x402e19ac` | `DCIM`, `MISC` |
 | `z63-c201` | `0x402e6b8c` | `0x402eb784` | `DCIM`, `MISC` |
+| `zf-c301` | `0x402e6fc8` | `0x402ec280` | `DCIM`, `MISC` |
 
 - **Activation & fail-closed probe (`src/card_safe_format.c`):** intercepts whenever the target drive is slot 0 (`"A:"`) and `Safe format` is `On` (default `On`). Stock pass-through is allowed **only** when `dir_open("A:\\FENESTRA")` returns explicit `FX_SAFE_FORMAT_MISSING` (`0x80000010`); any other error fails closed without running destructive stock format.
 - **Behavior when intercepted:** iteratively clears files and subdirectories (clearing FAT `ATTR_READ_ONLY` `0x01` via pinned `setattr` and restoring attributes on failed `unlink`) inside the target's allowed media folders while holding at most one directory FCB open, enforces an explicit deny list for `A:\FENESTRA`, `A:\SAPPLED.BIN`, `..` traversal, and non-media paths, ensures `A:\DCIM` exists (`mkdir` + verified open/close), and returns `0` (`OK`).
@@ -129,7 +132,7 @@ Safe Format is a **Fenestra-preserving media-cleanup mode** — **not** a filesy
 
 ## Latched `DataService` NVM Guard & Card-Backed Virtual NVM
 
-To prevent module-driven writes to Nikon's persistent `DataService` groups from flushing into internal camera Flash and looping the next boot — while preserving settings across Fenestra-enabled reboots — all five Card Ports hook all **five** low-level internal-NVM primitives (preimage-pinned and cross-checked against each firmware's block table in `host/inspect_nvm_guard.py`, and protected in `fx_card_nor_cpu_protected`):
+To prevent module-driven writes to Nikon's persistent `DataService` groups from flushing into internal camera Flash and looping the next boot — while preserving settings across Fenestra-enabled reboots — all supported Card Ports (six firmware profiles) hook all **five** low-level internal-NVM primitives (preimage-pinned and cross-checked against each firmware's block table in `host/inspect_nvm_guard.py`, and protected in `fx_card_nor_cpu_protected`):
 
 | Target | `write_schema` / `read_schema` | `write_block` / `read_block` | `erase_block` | Block table (`count`) | Guarded `DataService` block IDs |
 | --- | --- | --- | --- | --- | --- |
@@ -138,10 +141,11 @@ To prevent module-driven writes to Nikon's persistent `DataService` groups from 
 | `z9-c532` | `0x40d7173c` / `0x40d71654` | `0x40d71268` / `0x40d71418` | `0x40d71810` | `0x433ba1c8` (`0x7b` = 123) | 9 IDs (`0x07,0x0d,0x0e,0x0f,0x10,0x11,0x4b,0x4f,0x53`) |
 | `z9-c533` | `0x40d7173c` / `0x40d71654` | `0x40d71268` / `0x40d71418` | `0x40d71810` | `0x433ba1c8` (`0x7b` = 123) | 9 IDs (`0x07,0x0d,0x0e,0x0f,0x10,0x11,0x4b,0x4f,0x53`) |
 | `z63-c201` | `0x40d72e14` / `0x40d72d30` | `0x40d7294c` / `0x40d72b00` | `0x40d72ee4` | `0x440be158` (`0x85` = 133) | 11 IDs (`0x07,0x0d,0x0e,0x0f,0x10,0x11,0x4c,0x4f,0x54,0x56,0x58`) |
+| `zf-c301` | `0x40d70b2c` / `0x40d70a44` | `0x40d70658` / `0x40d70808` | `0x40d70c00` | `0x43dc2968` (`0x73` = 115) | 11 IDs (`0x07,0x0d,0x0e,0x0f,0x10,0x11,0x4c,0x50,0x55,0x56,0x58`) |
 
 - **Monotonic boot latch & pre-scanned Virtual NVM (`src/nvm_guard.c`, `src/nvm_virtual.c`):** `fx_port_nvm_guard_latch()` latches monotonically (`release` + `dmb ish`) strictly before the first enabled compatible `.wlm` begins loading and is never cleared before power-off. `fx_nvm_virtual_activate()` pre-scans `<boot_drive>:\FENESTRA\NVM\<TAG6>\` once (`0` `FXCHK.0` probe writes, `0` blind FAT opens for absent slots), loads valid 72-byte `FNVM` A/B CRC-32 records (bound to full `target_sha256` with monotonic `generation` and `ERASED` tombstone support), and replays them into verified `PreparePhase` DDR buffers (`AT S1E1W` checked).
 - **Hook-safe Shadow Cache & shutdown flush:** Masked writes/erases update only the lock-protected in-RAM Shadow Cache (`O(1)` `memcpy`, zero card I/O in hooks) and return `1`; masked reads run stock read first and overlay cached bytes (or return `0` on `ERASED`). The worker flushes dirty blocks after a `300 ms` debounce and synchronously while `FX_SD_CLEANUP` is open during shutdown; card failures degrade cleanly to `Volatile` while internal Flash remains protected.
-- **UI indicator & stock pass-through:** All five Card Ports expose `Settings` (`Virtual` / `Volatile` / `Clearing` / `Cleared` / `Normal`) and `Clear virtual NVM`. When no enabled compatible `.wlm` loads (`Enable: Off`, `Safe mode`, or all modules disabled), `nvm_guard_latched` stays `0` and stock internal NVM executes unmodified.
+- **UI indicator & stock pass-through:** All supported Card Ports (six firmware profiles) expose `Settings` (`Virtual` / `Volatile` / `Clearing` / `Cleared` / `Normal`) and `Clear virtual NVM`. When no enabled compatible `.wlm` loads (`Enable: Off`, `Safe mode`, or all modules disabled), `nvm_guard_latched` stays `0` and stock internal NVM executes unmodified.
 
 ## `FxCorePort v4` (`144 B`) semantic ABI decoupling
 

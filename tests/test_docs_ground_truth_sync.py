@@ -17,7 +17,7 @@ if str(ROOT / 'host') not in sys.path:
 import export_sdk  # noqa: E402
 import profile_registry  # noqa: E402
 
-ALL_TARGETS = ('zr-c110', 'zr-c200', 'z9-c532', 'z9-c533', 'z63-c201')
+ALL_TARGETS = ('zr-c110', 'zr-c200', 'z9-c532', 'z9-c533', 'z63-c201', 'zf-c301')
 
 # Clean-room & internal-jargon tokens that must never appear in public documentation.
 FORBIDDEN_CLEAN_ROOM_PATTERNS = (
@@ -161,7 +161,7 @@ class DocsGroundTruthSyncTests(unittest.TestCase):
         seen_names: list[str] = []
         for row_ln in table_lines[2:]:
             cells = [c.strip() for c in row_ln.strip('|').split('|')]
-            self.assertEqual(len(cells), 6, f'Non-uniform column count in row: {row_ln}')
+            self.assertEqual(len(cells), 7, f'Non-uniform column count in row: {row_ln}')
             name = cells[0].strip('`')
             seen_names.append(name)
             for idx, target in enumerate(ALL_TARGETS):
@@ -171,7 +171,7 @@ class DocsGroundTruthSyncTests(unittest.TestCase):
                     doc_funcs[target].add(name)
 
         self.assertEqual(len(seen_names), len(set(seen_names)), 'Duplicate rows in api-reference.md function table')
-        expected_counts = {'zr-c110': 86, 'zr-c200': 86, 'z9-c532': 85, 'z9-c533': 85, 'z63-c201': 80}
+        expected_counts = {'zr-c110': 86, 'zr-c200': 86, 'z9-c532': 85, 'z9-c533': 85, 'z63-c201': 80, 'zf-c301': 80}
         for target in ALL_TARGETS:
             actual_set = set(profiles[target]['functions'].keys())
             self.assertEqual(len(actual_set), expected_counts[target])

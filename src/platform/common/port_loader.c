@@ -40,7 +40,7 @@ static uint32_t card_read_loop(int32_t fd, uint8_t *out, uint32_t target, uint32
     for (uint32_t calls = 0u; *bytes < target;) {
         if (++calls > max_calls) return 1u;
         uint32_t done = 0u, room = target - *bytes;
-        uint32_t err = FX_PORT_FN(b->card_read, uint32_t (*)(int32_t, void *, uint32_t, uint32_t *))(fd, out + *bytes, room, &done);
+        uint32_t err = fx_port_card_read_capped(fd, out + *bytes, room, &done);
         if (err || done > room) return 1u;
         *bytes += done; if (!done) break;
     }

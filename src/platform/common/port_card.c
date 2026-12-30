@@ -33,7 +33,7 @@ static uint32_t read_file(void *context,int32_t fd,void *data,uint32_t bytes,uin
     if(!s || s->magic!=MAGIC || s->uncertain || fd<0 || fd!=s->fd || !data || !done || !bytes || bytes>65536u)return DENIED;
     const FxPortBoardProfile *b=fx_port_board();
     if(!b || !b->card_read)return DENIED;
-    uint32_t result=FN(b->card_read,uint32_t (*)(int32_t,void *,uint32_t,uint32_t *))(fd,data,bytes,done);
+    uint32_t result=fx_port_card_read_capped(fd,data,bytes,done);
     if(result)s->native_error=result;
     if(*done>bytes){s->uncertain=1u;return DENIED;}
     return result;
