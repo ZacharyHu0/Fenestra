@@ -333,9 +333,16 @@ int main(void) {
         total, NULL, FX_SDK_CAPS, pkg, total + 1u, img, sizeof(img), 1000u);
     assert(r == FX_OK);
     assert(g_card_open_calls == 0u);
-    assert(memcmp(st.digest, sha, 32u) == 0);
+    assert(st.loader.card.verified == 1u);
+    uint8_t zero_sha[32] = {0};
+    assert(memcmp(st.digest, zero_sha, 32u) == 0);
     assert(st.loader.module.entry_abi == FX_MODULE_ENTRY_SERVICES);
     assert(st.loader.module.bytes == 4096u);
+    /* Pinned path still verifies and records whole-package SHA-256 with 0 card opens. */
+    memset(&st, 0, sizeof(st));
+    assert(fx_port_module_stage_memory(&st, "A:\\FENESTRA\\fast.wlm", "FENESTRA/fast.wlm",
+        total, sha, FX_SDK_CAPS, pkg, total + 1u, img, sizeof(img), 1000u) == FX_OK);
+    assert(g_card_open_calls == 0u && memcmp(st.digest, sha, 32u) == 0);
     /* Corrupt 1 byte -> SHA-256 verification still fails closed with FX_INTEGRITY! */
     pkg[160] ^= 0xffu;
     memset(&st, 0, sizeof(st));
@@ -1312,7 +1319,7 @@ int main(void) {
     assert(scnt == 3u);
     uint64_t fp = fx_index_cache_fingerprint(inv, 3u);
     fx_port_lifecycle_cache_save(&st, scan, scnt, sha, fp);
-    assert(g_cache_len == 64u + 3u * 128u);
+    assert(g_cache_len == 64u + 3u * (uint32_t)sizeof(FxIndexCacheEntry));
 
     FxIndexCacheEntry *loaded = NULL; uint32_t lcnt = 0u;
     assert(fx_port_lifecycle_cache_load(&st, inv, 3u, sha, &loaded, &lcnt) == FX_OK);
@@ -1322,6 +1329,30 @@ int main(void) {
     assert(fx_port_lifecycle_try_cached(&st, loaded, lcnt, 1u, &inv[1]) == 1);
     assert(fx_port_lifecycle_try_cached(&st, loaded, lcnt, 2u, &inv[2]) == 0);
     fx_port_release(loaded);
+
+    /* Hydrate default-stack split: NATIVE gets {0,0}, SERVICES gets {NATIVE_DEFAULT, STACK_DEFAULT} (kills AM700) */
+    FxIndexCacheEntry hyd_c[2];
+    uint32_t hyd_n = 0u;
+    FxDiscoveredModule nat_m, svc_m;
+    memset(&nat_m, 0, sizeof(nat_m));
+    memset(&svc_m, 0, sizeof(svc_m));
+    strcpy(nat_m.id, "nat"); strcpy(nat_m.file, "nat.wlm");
+    nat_m.bytes = 128u; nat_m.image_bytes = 4096u; nat_m.entry_abi = FX_MODULE_ENTRY_NATIVE;
+    strcpy(svc_m.id, "svc"); strcpy(svc_m.file, "svc.wlm");
+    svc_m.bytes = 192u; svc_m.image_bytes = 4096u; svc_m.entry_abi = FX_MODULE_ENTRY_SERVICES;
+    fx_port_lifecycle_record_scan(hyd_c, &hyd_n, &nat_m, FX_MODULE_TIER_RESIDENT, 0u);
+    fx_port_lifecycle_record_scan(hyd_c, &hyd_n, &svc_m, FX_MODULE_TIER_RESIDENT, 0u);
+    assert(hyd_n == 2u);
+    FxDiscoveredModule out_nat, out_svc;
+    memset(&out_nat, 0, sizeof(out_nat)); strcpy(out_nat.file, "nat.wlm"); out_nat.bytes = 128u;
+    memset(&out_svc, 0, sizeof(out_svc)); strcpy(out_svc.file, "svc.wlm"); out_svc.bytes = 192u;
+    uint32_t h_tier = 99u, h_mask = 99u, h_bf = 99u;
+    assert(fx_port_lifecycle_cache_hydrate(hyd_c, hyd_n, &out_nat, &h_tier, &h_mask, &h_bf) == 1);
+    assert(out_nat.stacks.native_bytes == 0u && out_nat.stacks.user_bytes == 0u);
+    assert(h_tier == FX_MODULE_TIER_RESIDENT && h_mask == 0u && h_bf == FX_INDEX_CACHE_FLAG_EARLY);
+    assert(fx_port_lifecycle_cache_hydrate(hyd_c, hyd_n, &out_svc, &h_tier, &h_mask, &h_bf) == 1);
+    assert(out_svc.stacks.native_bytes == FX_MODULE_NATIVE_STACK_DEFAULT && out_svc.stacks.user_bytes == FX_MODULE_STACK_DEFAULT);
+    assert(h_bf == 0u);
 
     /* Corrupt 1 bit -> rejected fail-closed! */
     g_cache_file[80] ^= 0x01u;

@@ -2,18 +2,25 @@
 #include "fenestra_memory.h"
 
 #ifndef FX_BOOT_READ_CHUNK
-#define FX_BOOT_READ_CHUNK 65536u
+#define FX_BOOT_READ_CHUNK 524288u
 #endif
 enum { POLL_MS=5u, HARD_LOAD_CAP_MS=60000u, INITIAL_BUF_CAP=512u*1024u };
 
+#if defined(__aarch64__) && defined(__clang__) && \
+    (!defined(__BYTE_ORDER__) || __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__) && \
+    __has_builtin(__builtin_arm_rsr64)
+#define FX_AARCH64_HW_CRC32 1
+typedef uint64_t FxCrcWord64 __attribute__((__may_alias__));
+#endif
+
 #if defined(FX_RAM_TINY)
-static uint32_t crc32_step(uint32_t crc,const void *data,uint32_t bytes) {
-    const uint8_t *p=(const uint8_t *)data;
-    for(uint32_t i=0u;i<bytes;++i) {
-        crc^=p[i];
-        for(uint32_t b=0u;b<8u;++b)
-            crc=(crc>>1u)^(UINT32_C(0xedb88320)&(0u-(crc&1u)));
-    }
+static uint32_t crc32_sw(uint32_t crc,const uint8_t *p,uint32_t bytes) {
+    /* Caller crc32_step guarantees bytes > 0. */
+    do {
+        crc^=*p++;
+        uint32_t b=8u;
+        do { crc=(crc>>1u)^(crc&1u?UINT32_C(0xedb88320):0u); } while(--b);
+    } while(--bytes);
     return crc;
 }
 #else
@@ -26,8 +33,7 @@ static const uint32_t crc32_nibble[16]={
     UINT32_C(0x9b64c2b0),UINT32_C(0x86d3d2d4),UINT32_C(0xa00ae278),UINT32_C(0xbdbdf21c)
 };
 
-static uint32_t crc32_step(uint32_t crc,const void *data,uint32_t bytes) {
-    const uint8_t *p=(const uint8_t *)data;
+static uint32_t crc32_sw(uint32_t crc,const uint8_t *p,uint32_t bytes) {
     for(uint32_t i=0u;i<bytes;++i) {
         crc^=p[i];
         crc=(crc>>4u)^crc32_nibble[crc&15u];
@@ -36,6 +42,25 @@ static uint32_t crc32_step(uint32_t crc,const void *data,uint32_t bytes) {
     return crc;
 }
 #endif
+
+#if defined(FX_AARCH64_HW_CRC32)
+__attribute__((target("crc"), noinline))
+#elif defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#endif
+static uint32_t crc32_step(uint32_t crc,const void *data,uint32_t bytes) {
+    if(!bytes)return crc;
+    const uint8_t *p=(const uint8_t *)data;
+#ifdef FX_AARCH64_HW_CRC32
+    if((__builtin_arm_rsr64("id_aa64isar0_el1") >> 16u) & 15u) {
+        while(bytes && ((uintptr_t)p & 7u)) { crc=__builtin_arm_crc32b(crc,*p++); --bytes; }
+        for(; bytes>=8u; p+=8u, bytes-=8u) crc=__builtin_arm_crc32d(crc,*(const FxCrcWord64 *)(const void *)p);
+        while(bytes--) crc=__builtin_arm_crc32b(crc,*p++);
+        return crc;
+    }
+#endif
+    return crc32_sw(crc,p,bytes);
+}
 
 uint32_t fx_card_payload_crc32(const void *data,uint32_t bytes) {
     if(!data && bytes)return 0u;
@@ -107,9 +132,9 @@ FxResult fx_card_pie_relocate(uint8_t *image_rw,uint32_t file_data_bytes,uint64_
     if(!image_rw || file_data_bytes<8u || (reloc_count && !relocs_le32))return FX_ARGUMENT;
     const uint8_t *r=(const uint8_t *)relocs_le32;
     uint32_t prev=0u;
-    for(uint32_t i=0u;i<reloc_count;++i) {
+    for(uint32_t i=0u;i<reloc_count;++i,r+=4u) {
         uint32_t off;
-        memcpy(&off,r+(size_t)i*4u,4u);
+        memcpy(&off,r,4u);
         if((off&7u) || off>file_data_bytes-8u || (i && off<=prev))return FX_INTEGRITY;
         prev=off;
         uint64_t val;
@@ -120,9 +145,6 @@ FxResult fx_card_pie_relocate(uint8_t *image_rw,uint32_t file_data_bytes,uint64_
     return FX_OK;
 }
 
-#if defined(__GNUC__) || defined(__clang__)
-__attribute__((noinline))
-#endif
 static uint64_t elapsed(const FxCardBootIO *io,uint64_t began) {
     const uint64_t now=io->clock_ms(io->context);
     return now<began?0u:now-began;
@@ -145,9 +167,6 @@ static FxResult wait_for_mount(const FxCardBootIO *io,uint32_t timeout) {
     return FX_TIMEOUT;
 }
 
-#if defined(__GNUC__) || defined(__clang__)
-__attribute__((noinline))
-#endif
 static int read_expired(uint64_t now,uint64_t began,uint64_t last_progress,uint32_t timeout,uint32_t hard_cap) {
     return (now>=last_progress && now-last_progress>=timeout) ||
            (now>=began && now-began>=hard_cap);
@@ -158,32 +177,33 @@ static FxResult read_body(const FxCardBootIO *io,uint32_t minimum,uint32_t maxim
     uint32_t loaded=0u;
     uint64_t last_progress=began;
     const uint32_t hard_cap=timeout>HARD_LOAD_CAP_MS?timeout:HARD_LOAD_CAP_MS;
+    FxResult result=FX_IO;
+    uint8_t *buf=*buffer_io;
+    uint32_t cap=*cap_io;
     for(uint32_t i=0;i<FX_READ_CALL_LIMIT;++i) {
         uint64_t now=io->clock_ms(io->context);
-        if(read_expired(now,began,last_progress,timeout,hard_cap))return FX_TIMEOUT;
-        if((i&7u)==0u && io->mount_state(io->context)!=FX_CARD_MOUNT_READY)return FX_IO;
-        uint32_t requested=maximum+1u-loaded,actual=0u;
+        if(read_expired(now,began,last_progress,timeout,hard_cap)) { result=FX_TIMEOUT; break; }
+        if((i&7u)==0u && io->mount_state(io->context)!=FX_CARD_MOUNT_READY) break;
+        uint32_t limit=maximum+1u,requested=limit-loaded,actual=0u;
         if(requested>FX_BOOT_READ_CHUNK)requested=FX_BOOT_READ_CHUNK;
-        if(loaded+requested>*cap_io) {
-            uint32_t next_cap=*cap_io;
-            uint32_t limit=maximum+1u;
-            while(next_cap<loaded+requested) {
-                next_cap=(next_cap>limit/2u)?limit:next_cap*2u;
-            }
+        uint32_t room=cap-loaded;
+        if(!room) {
+            uint32_t next_cap=(cap>limit/2u)?limit:cap*2u;
             uint8_t *grown=io->allocate(io->context,next_cap);
-            if(!grown)return FX_BUDGET;
-            if(loaded)memcpy(grown,*buffer_io,loaded);
-            io->release(io->context,*buffer_io);
-            *buffer_io=grown;
-            *cap_io=next_cap;
+            if(!grown) { result=FX_BUDGET; break; }
+            if(loaded)memcpy(grown,buf,loaded);
+            io->release(io->context,buf);
+            buf=grown; cap=next_cap; room=next_cap-loaded;
         }
-        if(io->files.read(io->files.context,fd,(*buffer_io)+loaded,requested,&actual))return FX_IO;
+        if(requested>room)requested=room;
+        if(io->files.read(io->files.context,fd,buf+loaded,requested,&actual)) break;
         now=io->clock_ms(io->context);
-        if(read_expired(now,began,last_progress,timeout,hard_cap))return FX_TIMEOUT;
-        if(actual>requested || actual>maximum-loaded)return FX_BOUNDS;
+        if(read_expired(now,began,last_progress,timeout,hard_cap)) { result=FX_TIMEOUT; break; }
+        if(actual>requested || actual>maximum-loaded) { result=FX_BOUNDS; break; }
         if(!actual) {
             *size=loaded;
-            return loaded>=minimum?FX_OK:FX_BOUNDS;
+            result=loaded>=minimum?FX_OK:FX_BOUNDS;
+            break;
         }
         loaded+=actual;
         /* Progress lease (SL-10): renew idle timeout on forward bytes while
@@ -191,7 +211,9 @@ static FxResult read_body(const FxCardBootIO *io,uint32_t minimum,uint32_t maxim
         last_progress=now;
         if(io->progress)io->progress(io->context);
     }
-    return FX_IO;
+    *buffer_io=buf;
+    *cap_io=cap;
+    return result;
 }
 
 FxResult fx_card_boot_read(const FxCardBootIO *io,const char *path,uint32_t minimum,uint32_t maximum,

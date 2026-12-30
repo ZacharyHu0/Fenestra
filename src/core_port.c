@@ -69,7 +69,26 @@ static int pie_rx_struct(uint64_t off, uint32_t size, uint32_t rx_bytes) {
     return !(off & 7u) && off >= sizeof(FxCorePort) && off <= rx_bytes && size <= rx_bytes - off;
 }
 
+#if defined(__aarch64__) && defined(__clang__) && \
+    (!defined(__BYTE_ORDER__) || __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+#if __has_builtin(__builtin_arm_rsr64)
+#define FX_CORE_PORT_HW_CRC32 1
+typedef uint64_t FxPortCrcWord64 __attribute__((__may_alias__));
+__attribute__((target("crc"), noinline))
+static uint32_t crc32_hw_chunk(uint32_t crc, const uint8_t *p, uint32_t bytes) {
+    while (bytes && ((uintptr_t)p & 7u)) { crc = __builtin_arm_crc32b(crc, *p++); --bytes; }
+    for (; bytes >= 8u; p += 8u, bytes -= 8u) crc = __builtin_arm_crc32d(crc, *(const FxPortCrcWord64 *)(const void *)p);
+    while (bytes--) crc = __builtin_arm_crc32b(crc, *p++);
+    return crc;
+}
+#endif
+#endif
+
 static uint32_t crc32_chunk(uint32_t crc, const uint8_t *p, uint32_t bytes) {
+#ifdef FX_CORE_PORT_HW_CRC32
+    if (bytes && ((__builtin_arm_rsr64("id_aa64isar0_el1") >> 16u) & 15u))
+        return crc32_hw_chunk(crc, p, bytes);
+#endif
     static const uint32_t tbl[16] = {
         UINT32_C(0x00000000), UINT32_C(0x1db71064), UINT32_C(0x3b6e20c8), UINT32_C(0x26d930ac),
         UINT32_C(0x76dc4190), UINT32_C(0x6b6b51f4), UINT32_C(0x4db26158), UINT32_C(0x5005713c),
@@ -315,10 +334,12 @@ typedef struct {
     const FxCardPayloadBoot *boot;
     uintptr_t control_alias;
     uint8_t core_abi[32];
+    uint64_t read_start_tick;
 } CoreLoad;
 
 static FxResult publish(void *context, const void *data, uint32_t bytes) {
     const CoreLoad *load = context;
+    uint64_t port_read_ticks = fx_load_ticks_now() - load->read_start_tick;
     record_boot_status(load->control_alias, FX_BOOT_STAGE_PORT_VALIDATE, FX_OK);
     FxResult result = fx_core_port_validate(data, bytes, load->boot->application, load->core_abi);
     if (result != FX_OK) { record_boot_status(load->control_alias, FX_BOOT_STAGE_PORT_VALIDATE, result); return result; }
@@ -377,9 +398,17 @@ static FxResult publish(void *context, const void *data, uint32_t bytes) {
         record_boot_status(load->control_alias, FX_BOOT_STAGE_PORT_INSTALL, result);
         return result;
     }
+    FxLoadTiming *lt = fx_core_load_timing();
+    if (lt) {
+        lt->cntfrq_hz = fx_load_frq_hz();
+        lt->port_read_ticks = port_read_ticks;
+        lt->hw_crc32_used = fx_load_hw_crc32_present();
+    }
 
     record_boot_status(load->control_alias, FX_BOOT_STAGE_PORT_INSTALL, FX_OK);
+    uint64_t t_inst = fx_load_ticks_now();
     result = ((FxResult (*)(const FxCardPayloadBoot *))(uintptr_t)live->install)(load->boot);
+    if (lt) lt->port_install_ticks = fx_load_ticks_now() - t_inst;
     if (result != FX_OK) {
         clear_active_port();
         record_boot_status(load->control_alias, FX_BOOT_STAGE_PORT_INSTALL, result);
@@ -452,7 +481,7 @@ void fx_universal_core_start(const FxCardPayloadBoot *boot) {
         path[end++] = *p;
     }
     memcpy(path + end, ".BIN", sizeof(".BIN"));
-    CoreLoad load = {.boot = boot, .control_alias = control_alias};
+    CoreLoad load = {.boot = boot, .control_alias = control_alias, .read_start_tick = fx_load_ticks_now()};
     fx_core_port_abi_digest(load.core_abi);
     record_boot_status(control_alias, FX_BOOT_STAGE_PORT_READ, FX_OK);
     FxResult result = fx_card_boot_read(boot->io, path, sizeof(FxCorePort) + 8u, FX_CARD_READ_MAX,
