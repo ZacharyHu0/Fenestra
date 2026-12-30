@@ -413,8 +413,25 @@ uint64_t fx_card_boot_dispatch(void *message, uint32_t synchronous) {
             }
         } else if (event == FX_BOOT_POWER_ON) {
             op = CTRL_OP_POWER_ON;
+#if defined(FX_BOOT_ZF_C301_SLOT)
+        } else if (!slot && (event == FX_BOOT_CARD_INSERT || event == FX_BOOT_CARD_INSERT + 1u ||
+                            event == FX_BOOT_CARD_MOUNT_ERR)) {
+            /* C 3.01 dispatch runs BEFORE the stock card handler. The first
+             * detector pass publishes occupied slots as INSERT. Mode 1 can
+             * have recorded presence already. Mode 2 uses the event itself
+             * to initialize the slot. Never start here. Removal/error veto. */
+            op = CTRL_OP_SKIP;
+            if (event == FX_BOOT_CARD_INSERT && fx_card_boot_control_ready() &&
+                atomic_load_explicit(POWER_ON_R, memory_order_acquire)) {
+                const volatile uint8_t *s = (const volatile uint8_t *)FX_BOOT_ZF_C301_SLOT;
+                uint32_t mode = *(const volatile uint32_t *)(s + 0xdcu);
+                if ((mode == 1u && s[5] == 1u && s[6] == 1u) ||
+                    (mode == 2u && !s[5] && !s[6])) op = CTRL_OP_NONE;
+            }
+#else
         } else if ((event == FX_BOOT_CARD_INSERT || event == FX_BOOT_CARD_MOUNT_ERR) && slot == 0u) {
             op = CTRL_OP_SKIP;
+#endif
         } else if (event == FX_BOOT_CREATE_2ND || event == FX_BOOT_INIT_2ND) {
             op = CTRL_OP_STEP4;
         } else if (event == FX_BOOT_ALL_APP_READY || event == FX_BOOT_APP_READY_SYNC ||

@@ -240,7 +240,10 @@ FxResult fxi_card_port_xip_swap_mmu_page_spec(const FxPortInstallSpec *spec, uin
     uint32_t pre_count = 0u, need_l3 = 0u;
     if (xip_precheck_roots(spec, mmu, &geo, mair, pre_roots, &pre_count, &xip_pa, &need_l3) != FX_OK)
         return FX_CAPABILITY;
-    if (xip_pa >= spec->ddr_min && xip_pa < spec->ddr_max) return FX_OK;
+    /* MMU helpers cannot unmap their own executing page through the stock API.
+     * Use the same multi-root BBM path for a retained DDR code page. */
+    if (xip_pa >= spec->ddr_min && xip_pa < spec->ddr_max &&
+        !fx_port_private_code(fx_core_services())) return FX_OK;
 
     void *raw = xip_alloc(spec, 2u * FX_BOOT_PAGE - 1u);
     if (!raw) return FX_BUDGET;

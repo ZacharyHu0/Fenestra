@@ -95,6 +95,9 @@ extern const FxPortBoardProfile *fx_port_board(void);
 #ifndef FX_TARGET_PORT_COPYRIGHT
 #define FX_TARGET_PORT_COPYRIGHT "Copyright (c) 2026 Xizhe Wang"
 #endif
+#ifndef FX_PORT_BOARD_OPTIONS
+#define FX_PORT_BOARD_OPTIONS 0u
+#endif
 #ifndef FX_PORT_CARD_READ_MAX
 #define FX_PORT_CARD_READ_MAX 0u
 #endif
@@ -140,6 +143,7 @@ extern const FxPortBoardProfile *fx_port_board(void);
         .evt_app_ready_sync = FX_PORT_EVT_APP_READY_SYNC, \
         .evt_app_ready = FX_PORT_EVT_APP_READY, \
         .evt_card_mount = FX_PORT_EVT_CARD_MOUNT, \
+        .board_options = FX_PORT_BOARD_OPTIONS, \
         .setup_page_id = FX_PORT_SETUP_PAGE_ID, \
         .setup_stock_row_count = FX_PORT_SETUP_STOCK_ROW_COUNT, \
         .setup_template_row_index = FX_PORT_SETUP_TEMPLATE_ROW_INDEX, \
@@ -194,7 +198,26 @@ static inline uint32_t fx_port_card_read_capped(int32_t fd, void *out, uint32_t 
     if (!b || !b->card_read) { if (done) *done = 0u; return 1u; }
     uint32_t room = bytes;
     if (b->card_read_max && room > b->card_read_max) room = b->card_read_max;
-    return ((uint32_t (*)(int32_t, void *, uint32_t, uint32_t *))(uintptr_t)b->card_read)(fd, out, room, done);
+    if (!done) return 1u;
+    *done = 0u;
+    uint32_t err = ((uint32_t (*)(int32_t, void *, uint32_t, uint32_t *))b->card_read)(fd, out, room, done);
+    if (*done > room && !err) return 1u;
+    return err;
+}
+
+/* The sub-sector limit applies to both directions for heap-backed I/O.
+ * The caller retains its exact transfer loop, including short-write handling. */
+static inline uint32_t fx_port_card_write_capped(int32_t fd, const void *data, uint32_t bytes,
+                                                 uint32_t *done, void *arg) {
+    const FxPortBoardProfile *b = fx_port_board();
+    if (!done) return 1u;
+    *done = 0u;
+    if (!b || !b->card_write) return 1u;
+    uint32_t room = b->card_read_max && bytes > b->card_read_max ? b->card_read_max : bytes;
+    uint32_t err = ((uint32_t (*)(int32_t, const void *, uint32_t, uint32_t *, void *))b->card_write)(
+        fd, data, room, done, arg);
+    if (*done > room && !err) return 1u;
+    return err;
 }
 
 #define FX_PORT_DEFINE_FONT_PROFILE(var_name) \

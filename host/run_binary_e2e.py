@@ -2609,7 +2609,8 @@ def run_full_lifecycle_target(artifacts: dict, work_dir: Path) -> dict:
     if vm1._r64(vm1.setup_page_va + 80) != vm1.port['SETUP_DESCRIPTOR']:
         raise AssertionError(f'{target}: Setup descriptor mutated despite transient text-bank OOM!')
     vm1.dispatch_system_event(vm1.port['EVT_APP_READY'], step_bg=True)
-    if vm1._r64(vm1.setup_page_va + 80) != boot1_state_va:
+    resolved = vm1.call_va(vm1.prof['functions']['camera.menu.page.get'], 2, vm1.port['SETUP_PAGE_ID'])
+    if not resolved or vm1._r64(resolved + 80) != boot1_state_va:
         raise AssertionError(f'{target}: Setup menu failed to attach cleanly on retry!')
 
     def _find_row_cb_on(v: FullBinaryUnicornVM, page_va: int, row_id: int) -> int:
@@ -2699,7 +2700,8 @@ def run_full_lifecycle_target(artifacts: dict, work_dir: Path) -> dict:
     # Phase 4: Stock GUI publishes PAGE_ROOTS[2] -> Attach Setup Menu on Boot 2
     vm._w64(vm.port['PAGE_ROOTS'] + 2 * 8, PAGE_ARRAY_BASE)
     vm.dispatch_system_event(vm.port['EVT_APP_READY'], step_bg=True)
-    if vm._r64(vm.setup_page_va + 80) != port_state_va:
+    resolved = vm.call_va(vm.prof['functions']['camera.menu.page.get'], 2, vm.port['SETUP_PAGE_ID'])
+    if not resolved or vm._r64(resolved + 80) != port_state_va:
         raise AssertionError(f'{target}: Boot 2 Setup menu failed to attach!')
 
     # Call live patched stock ROM menu_page veneer for Setup, Fenestra (0x7000), WonderLantern (0x7001)

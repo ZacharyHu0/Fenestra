@@ -22,6 +22,15 @@
 #include "fenestra_port_card_shim.h"
 
 #define FX_PORT_FN(a, t) ((t)(uintptr_t)(a))
+enum {
+    FX_BOARD_PRIVATE_SETUP = 1u,
+    FX_BOARD_PARK_ON_STOP = 2u,
+    FX_BOARD_SETTLE_AFTER_INDEX = 4u
+};
+static inline int fx_port_has_option(uint32_t option) {
+    const FxPortBoardProfile *b = fx_port_board();
+    return b && (b->board_options & option);
+}
 #define FX_PORT_SETUP_ID (fx_port_board()->setup_page_id)
 #define FX_PORT_FENESTRA_ID FX_NATIVE_FENESTRA_PAGE
 #define FX_PORT_WONDER_ID FX_NATIVE_WONDER_PAGE
@@ -94,6 +103,8 @@ struct FxPortState {
     FxPortBootPlan *boot_plan;
     _Atomic uint32_t dir_snap_dirty;
     uint32_t boot_plan_armed;
+    FxNativePage setup_page;
+    uintptr_t stock_fonts, stock_attrs;
 };
 _Static_assert(offsetof(FxPortState, setup) == 0, "Setup descriptor prefix at offset 0");
 
@@ -264,6 +275,58 @@ int fx_port_module_text(FxPortState *s, uint32_t id, const uint16_t **text, uint
 uint32_t fx_port_manage_modules(void *p);
 
 /* --- Core Menu UI (port_menu_ui.c) --- */
+/* A card boot with its own state anchor can keep the stock GUI object intact.
+ * Copy only the page identity and linkage. A live surface/scroll offset belongs
+ * to the stock row list, and must never be inherited by the extended page. */
+static inline FxNativePage *fx_port_setup_parent(FxPortState *s, FxNativePage *p) {
+#if defined(FX_UNIVERSAL_CORE) || defined(FX_CARD_PORT_INPUTS)
+    extern uintptr_t fx_card_port_state_get(void);
+    if (fx_port_has_option(FX_BOARD_PRIVATE_SETUP) && fx_card_port_state_get() == (uintptr_t)s) {
+        s->setup_page = (FxNativePage){ .identity = p->identity, .reserved = p->reserved,
+            .previous = p->previous, .callbacks = p->callbacks, .descriptor = (uintptr_t)s };
+        return &s->setup_page;
+    }
+#endif
+    return p;
+}
+static inline int fx_port_publish_setup(FxPortState *s, FxNativePage *p, uintptr_t expected) {
+    _Atomic uintptr_t *slot = (_Atomic uintptr_t *)&p->descriptor;
+    if (s->setup_page.descriptor)
+        return atomic_load_explicit(slot, memory_order_acquire) == expected;
+    return atomic_compare_exchange_strong_explicit(slot, &expected, (uintptr_t)s,
+        memory_order_release, memory_order_acquire);
+}
+static inline FxNativePage *fx_port_lookup_stock_page(FxPortState *s, uint32_t group, uint32_t id) {
+    FxNativePage *p = fx_port_stock_page(group, id);
+    if (!s || !p || group != 2u || !s->setup_page.descriptor) return p;
+    const FxPortBoardProfile *b = fx_port_board();
+    if (id != b->setup_page_id || (uintptr_t)p < b->ddr_min || (uintptr_t)p > b->ddr_max - sizeof(*p) ||
+        p->identity != ((id << 16) | group) || p->identity != s->setup_page.identity ||
+        p->descriptor != b->setup_descriptor) return p;
+    const FxNativeTextBank *bank = atomic_load_explicit(&s->text_bank, memory_order_acquire);
+    if (!bank) return p;
+    _Atomic uintptr_t *fonts = (_Atomic uintptr_t *)b->font_map_root;
+    _Atomic uintptr_t *attrs = (_Atomic uintptr_t *)b->text_attr_root;
+    if (atomic_load(fonts) != (uintptr_t)bank->fonts || atomic_load(attrs) != (uintptr_t)bank->attributes) {
+        /* Only republish a known pair after a stock reset. Never wait in the GUI
+         * callback or override a language switch / unknown replacement. */
+        uint32_t unlocked = 0u;
+        if (fx_startup_service_shutting_down(fx_port_core_startup(s)) ||
+            !atomic_compare_exchange_strong(&s->text_lock, &unlocked, 1u)) return p;
+        bank = atomic_load_explicit(&s->text_bank, memory_order_acquire);
+        uintptr_t old_font = s->stock_fonts, old_attr = s->stock_attrs;
+        if (atomic_load(attrs) == old_attr && atomic_compare_exchange_strong(fonts, &old_font, (uintptr_t)bank->fonts)) {
+            if (!atomic_compare_exchange_strong(attrs, &old_attr, (uintptr_t)bank->attributes)) {
+                uintptr_t ours = (uintptr_t)bank->fonts;
+                (void)atomic_compare_exchange_strong(fonts, &ours, s->stock_fonts);
+            }
+        }
+        atomic_store_explicit(&s->text_lock, 0u, memory_order_release);
+        if (atomic_load(fonts) != (uintptr_t)bank->fonts || atomic_load(attrs) != (uintptr_t)bank->attributes) return p;
+    }
+    return &s->setup_page;
+}
+
 int fx_port_text_ensure(FxPortState *s, uint32_t required);
 uint32_t fx_port_page_opened(void *context);
 void fx_port_refresh_core(FxPortState *s);

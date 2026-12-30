@@ -255,8 +255,30 @@ static int loader_boot_orchestrate(FxPortState *s, FxStartupService *startup, in
     FxLoadTiming *lt = fx_port_core_load_timing ? fx_port_core_load_timing(s) : 0;
     if (lt) lt->early_load_ticks += fx_load_ticks_now() - t_ear;
     if (fx_startup_service_shutting_down(startup)) { fx_port_boot_plan_abort(s, plan, 1); return 0; }
+    /* Finish an early-only scan before releasing the native mount handler.
+     * Leave actual deferred modules outside the barrier. */
+    if (!def_cnt && fx_port_has_option(FX_BOARD_SETTLE_AFTER_INDEX)) {
+        int more = fx_port_boot_plan_step_deferred(s, plan);
+        if (!fx_startup_service_shutting_down(startup)) {
+            fx_port_try_install_menu();
+            boot_settle_now(s, startup);
+        }
+        return more;
+    }
     boot_settle_now(s, startup);
     if (def_cnt == 0u) return fx_port_boot_plan_step_deferred(s, plan);
+    return 1;
+}
+
+static int loader_park_if_stopped(FxStartupService *startup, FxWorkerWait *lw, uint64_t ticket) {
+    if (!fx_port_has_option(FX_BOARD_PARK_ON_STOP)) return 0;
+    uint32_t ep = atomic_load_explicit(&startup->shutdown_epoch, memory_order_acquire);
+    if (!fx_sd_is_active_word(ep) || !fx_startup_service_shutdown_completed(startup, ep)) return 0;
+    /* Ticket predates the epoch read. A concurrent cancel either changes it
+     * before the final check or leaves the RTOS event set. */
+    uint32_t expired = 0u;
+    if (!ticket || fx_worker_wait_step(lw, ticket, UINT32_MAX, &expired) != FX_OK || expired)
+        (void)fx_port_task_delay_ticks(100u);
     return 1;
 }
 
@@ -267,9 +289,12 @@ static void loader(void *context) {
     uint32_t last_ptp_exec = 0u, ptp_hot = 0u, last_sd_ep = 0u;
     for (;;) {
         uint64_t loop_ticket = fx_worker_wait_ticket(lw);
+        if (loader_park_if_stopped(startup, lw, loop_ticket)) continue;
 #if defined(FX_UNIVERSAL_CORE) || defined(FX_CARD_PORT_INPUTS)
         const FxPortServicesV4 *svc = fx_core_services();
-        int card_mounted = (svc && svc->install) ? fx_card_port_card_mounted() : 0;
+        /* Shutdown cleanup owns the remaining I/O. Do not keep polling a retiring drive. */
+        int card_mounted = (svc && svc->install && !fx_startup_service_shutting_down(startup))
+            ? fx_card_port_card_mounted() : 0;
 #else
         int card_mounted = 0;
 #endif
@@ -280,6 +305,7 @@ static void loader(void *context) {
         int skip_tick = 0;
         int boot_yield = loader_boot_orchestrate(s, startup, &skip_tick);
         if (!skip_tick) fx_startup_service_tick(startup);
+        if (loader_park_if_stopped(startup, lw, loop_ticket)) continue;
         loader_step_nvm_and_settle(s, startup, card_mounted);
         if (!atomic_load_explicit(&s->menu_attached, memory_order_acquire) &&
             !fx_startup_service_shutting_down(startup))
@@ -323,6 +349,9 @@ void fx_port_ensure_loader_started(FxPortState *s) {
         return;
     FxWorkerWait *bw = boot_ready_wait(s);
     if (bw && !bw->initialized) (void)fx_worker_wait_init(bw, fx_platform_target(), 5u);
+    FxWorkerWait *lw = fx_port_core_loader_wait(s);
+    if (fx_port_has_option(FX_BOARD_PARK_ON_STOP) && lw && !lw->initialized)
+        (void)fx_worker_wait_init(lw, fx_platform_target(), 10u);
     void *stack = fx_port_allocate(65536u + 16u);
     FxResult started = stack
         ? fx_port_task_start(&s->task, loader, s, (void *)(((uintptr_t)stack + 15u) & ~(uintptr_t)15u), 65536u)
@@ -398,6 +427,8 @@ static void handle_shutdown_event(void) {
     if (!s) return;
     FxStartupService *startup = fx_port_core_startup(s);
     uint32_t ep = fx_startup_service_begin_shutdown(startup);
+    FxWorkerWait *lw = fx_port_core_loader_wait(s);
+    if (lw && lw->initialized) fx_worker_wait_signal(lw);
     signal_boot_ready(s);
     if (atomic_load_explicit(&s->loader_started, memory_order_acquire) &&
         !atomic_load_explicit(&s->task_start_error, memory_order_acquire)) {
@@ -422,6 +453,8 @@ static void handle_shutdown_cancel_event(void) {
     /* R96-97: resume already-opened Module Manager on SHUTDOWN_CANCEL. */
     FxNativeModules *m = atomic_load_explicit(&s->management, memory_order_acquire);
     if (m) fx_module_manager_resume(&m->manager);
+    FxWorkerWait *lw = fx_port_core_loader_wait(s);
+    if (lw && lw->initialized) fx_worker_wait_signal(lw);
 }
 
 uint64_t fx_port_system_dispatch(void *message, uint32_t sync) {

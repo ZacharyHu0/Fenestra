@@ -268,6 +268,7 @@ static int build_core_and_setup(FxPortState *s, const FxPortHal *hal, const FxPo
         return 0;
     if (!prepare_nav_table(s, hal, b)) return 0;
     s->setup = *d;
+    p = fx_port_setup_parent(s, p);
     FxNativeMenuProfile profile = fx_port_make_menu_profile(
         s, p, &rows[b->setup_template_row_index], b->setup_page_id);
     uintptr_t close_cb = hal->menu.page_close_cb ? hal->menu.page_close_cb : (uintptr_t)fx_port_noop;
@@ -329,6 +330,7 @@ static void rollback_menu_attach(FxPortState *s, int created_unanchored) {
      * return FX_BUSY on subsequent retry after a transient alloc or CAS failure. */
     memset(fx_port_core_menu(s), 0, sizeof(FxNativeMenu));
     memset(fx_port_core_wonder(s), 0, sizeof(FxNativeMenu));
+    memset(&s->setup_page, 0, sizeof(s->setup_page));
     memset(&s->setup, 0, sizeof(s->setup));
     atomic_store_explicit(&s->menu_claiming, 0u, memory_order_release);
     fx_port_release_unanchored_state(s, created_unanchored);
@@ -376,6 +378,8 @@ void fx_port_try_install_menu(void) {
     FxLoadTiming *lt = fx_port_core_load_timing ? fx_port_core_load_timing(s) : 0;
     if (lt) lt->text_bank_ticks += fx_load_ticks_now() - t_tb;
     if (tbr != FX_OK) { atomic_store_explicit(&s->text_lock, 0u, memory_order_release); rollback_menu_attach(s, created); return; }
+    s->stock_fonts = (uintptr_t)font;
+    s->stock_attrs = (uintptr_t)attributes;
     uintptr_t prev_font_root = *(volatile uintptr_t *)b->font_map_root;
     uintptr_t prev_attr_root = *(volatile uintptr_t *)b->text_attr_root;
     __asm__ volatile("dmb ish" ::: "memory");
@@ -383,9 +387,7 @@ void fx_port_try_install_menu(void) {
     *(volatile uintptr_t *)b->text_attr_root = (uintptr_t)bank->attributes;
     __asm__ volatile("dmb ish" ::: "memory");
     atomic_store_explicit(&s->text_bank, bank, memory_order_release);
-    uintptr_t expected_desc = b->setup_descriptor;
-    if (!atomic_compare_exchange_strong_explicit((_Atomic uintptr_t *)&p->descriptor, &expected_desc,
-            (uintptr_t)s, memory_order_release, memory_order_acquire)) {
+    if (!fx_port_publish_setup(s, p, b->setup_descriptor)) {
         atomic_store_explicit(&s->text_bank, 0, memory_order_release);
         *(volatile uintptr_t *)b->font_map_root = prev_font_root;
         *(volatile uintptr_t *)b->text_attr_root = prev_attr_root;
@@ -430,7 +432,7 @@ FxNativePage *fx_port_menu_page(uint32_t group, uint32_t id) {
         if (fx_native_apps_is_page(id)) return fx_port_apps_page(s, id);
         if (id >= FX_PORT_FENESTRA_ID && id < FX_NATIVE_EXTENSION_PAGE_LIMIT) return 0;
     }
-    return fx_port_stock_page(group, id);
+    return fx_port_lookup_stock_page(s, group, id);
 }
 
 static void core_enable_label(FxPortState *s, const uint16_t **text, uint32_t *bytes) {

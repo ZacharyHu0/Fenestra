@@ -159,6 +159,8 @@ def native_inputs(target, profile, original, out):
     boot_name = boot_filename(profile['sha256'])
     port_tag = port_target_tag(target, profile['sha256'])
     macros = ''.join(f'#define FX_BOOT_{name} {value:#x}\n' for name,value in fields.items())
+    if target == 'zf-c301' and profile['sha256'] == '6891edd22d9a40042e4718480d29082682bbd12aea172c51f4f164b97f74fe08':
+        macros += '#define FX_BOOT_ZF_C301_SLOT UINT64_C(0xa035a96b0)\n'
     (out/'card_boot_profile.h').write_text(
         '#include <stdint.h>\n'+macros+ddr_macros+f"#define FX_BOOT_DRIVE '{boot_drive}'\n"
         f'#define FX_BOOT_TARGET "{port_tag}"\n'
@@ -183,6 +185,7 @@ def link_loader(out, trampoline, continuation, *, timeout=120, card_read_chunk=0
     if not all((cc,ld,objcopy,nm)):
         raise RuntimeError('clang, ld.lld, llvm-objcopy and llvm-nm are required')
     sources = [ROOT/'src'/name for name in ('card_boot_entry.c','card_boot_native.c','card_payload.c','memory.c')]
+    zf_slot = '#define FX_BOOT_ZF_C301_SLOT ' in (out/'card_boot_profile.h').read_text(encoding='ascii')
     objects = []
     for source in (*sources,trampoline):
         obj = out/(source.stem+'.o')
@@ -190,6 +193,8 @@ def link_loader(out, trampoline, continuation, *, timeout=120, card_read_chunk=0
                  '-DFX_FREESTANDING=1','-DFX_RAM_TINY=1','-ffreestanding','-fno-builtin','-mgeneral-regs-only',
                  '-mstrict-align','-fno-stack-protector','-fno-asynchronous-unwind-tables',
                  '-ffunction-sections','-fdata-sections'] if source.suffix == '.c' else []
+        if zf_slot and source.suffix == '.c':
+            flags.append('-fomit-frame-pointer')
         if source.suffix == '.c' and card_read_chunk:
             flags.append(f'-DFX_BOOT_READ_CHUNK={card_read_chunk}u')
         run(cc,'--target=aarch64-none-elf',*flags,'-I',ROOT/'include','-I',out,'-c',source,'-o',obj,timeout=timeout)

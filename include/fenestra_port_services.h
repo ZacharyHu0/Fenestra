@@ -132,7 +132,7 @@ typedef struct FxPortBoardProfile {
     uint32_t setup_page_id, setup_stock_row_count;
     uint32_t setup_template_row_index, setup_first_text_id, setup_template_text_id;
     uint32_t stock_text_count, stock_language_count;
-    uint32_t menu_stay_selector, menu_back_selector, reserved1;
+    uint32_t menu_stay_selector, menu_back_selector, board_options; /* per-board lifecycle and GUI options */
     uintptr_t setup_descriptor, setup_header, setup_rows, setup_events;
     uintptr_t page_roots, text_count_addr, locale_index_addr;
     uintptr_t text_pool_root, font_map_root, text_offsets_root, text_attr_root;
@@ -254,5 +254,12 @@ typedef struct {
     FxPortServiceComm                comm;
     FxPortServiceNor                 nor;
 } FxPortServicesV4;
+
+/* A warm start can remap stock code from retained DDR without reading flash.
+ * Those pages must be treated as immutable, just like execute-in-place code. */
+#define FX_BOARD_PRIVATE_CODE 8u
+static inline int fx_port_private_code(const FxPortServicesV4 *svc) {
+    return svc && svc->board && (svc->board->board_options & FX_BOARD_PRIVATE_CODE);
+}
 
 #endif

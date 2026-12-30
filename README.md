@@ -27,12 +27,45 @@ Four camera models are supported (Nikon ZR, Z9, Z6III, and Zf); multiple support
 
 Other firmware versions require their own validated declarative profile under `targets/<target>.json`. Fenestra `Enable` (boot-time module activation) defaults to `Off`; existing card settings remain effective, `Settings` (`Virtual` / `Volatile` / `Clearing` / `Cleared` / `Normal` in card-boot mode) reports live Card-Backed Virtual NVM status alongside `Clear virtual NVM`, `About` (`0x7ffc -> 0x7002`) displays the 7-row version/port/license/credits view, and `USB Debug` can be toggled independently while modules are inactive or in `Safe mode`. See [AnyZCam installation and `.zplugin` deliverables](docs/anyzcam.md) for the Card-boot vs. Standalone Embedded feature comparison (`Safe format` and `DataService` NVM guard are Card-boot features).
 
+## Nikon Zf C 3.01 thin port
+
+The [Zf profile](targets/zf-c301.json) uses the shared Core and a 21,284-byte [thin port](src/platform/zf_c301/). **[Download zf-demo.wlm](modules/demo/zf-demo.wlm)** for this firmware. The optional character-rain demo is built from [the SDK example](modules/demo/sdk.c). Keep only one copy if you already have `demo-zf.wlm`. The two files are byte-identical.
+
+### Build and install the Zf card-boot version
+
+1. Supply your own stock Zf C 3.01 EG image. Build the loader and card files together so the loader and Core both use the Zf's 511-byte read limit. The build checks the firmware identity.
+
+   ```sh
+   python fenestra.py dist --firmware zf-c301=inputs/EGZF301.BIN --no-embedded --output build/zf-c301
+   ```
+
+2. Follow the [installation guide](docs/anyzcam.md) to install `build/zf-c301/plugins/zf-fenestra-c301-loader.zplugin` on the matching stock firmware. The cold-start fix is in the camera loader. Replacing only `BOOT.BIN` leaves an older loader in place.
+3. Merge `build/zf-c301/card/FENESTRA/` into the root of the **primary SD card (slot 0)**. Preserve existing settings and virtual NVM files. To try the demo, place the downloaded module alongside `BOOT.BIN`.
+
+   ```text
+   FENESTRA/
+   ├── BOOT.BIN
+   ├── PORTS/
+   │   └── P_6891ED.BIN
+   └── zf-demo.wlm          (optional)
+   ```
+
+4. In the camera's Setup menu, turn on `Fenestra → Enable`, enable the demo under `Modules` and restart the camera. Open `WonderLantern → demo`.
+
+To rebuild the demo without firmware inputs, run the following command. The output is `build/zf-demo/zf-demo.wlm`.
+
+```sh
+python fenestra.py module modules/demo/sdk.c --target zf-c301 --id zf-demo --lifecycle-tier resident --output-dir build/zf-demo
+```
+
+**Hardware check.** On one Zf C 3.01 with SD and microSD installed, both menu entries appeared on the first start after battery reinsertion. The camera also restarted after 10 seconds at OFF. The loader recognizes initial card detection while retaining the hot-insertion and mount-error checks. The Zf port keeps the original Setup page and retained code pages intact and stops polling the drive after shutdown. These checks cover card boot and power cycling only.
+
 ## Getting started
 
 Fenestra installs via **[AnyZCam](https://github.com/AnyZcam)** ([ZFlashKit](https://github.com/AnyZcam/ZFlashKit) GUI or [ZFlashCli](https://github.com/AnyZcam/ZFlashCli) CLI), which flashes verified SAPLUGIN `.zplugin` diffs directly to the application NOR partition (`PATCH_EG`) and maintains an automatic NAND rollback journal (`Revert`).
 
-1. Install the matching `*-loader.zplugin` (`zr-fenestra-c110-loader.zplugin`, `zr-fenestra-c200-loader.zplugin`, `z9-fenestra-c532-loader.zplugin`, `z9-fenestra-c533-loader.zplugin`, or `z6iii-fenestra-c201-loader.zplugin`) onto the camera with **ZFlashKit** or **ZFlashCli** (or install the standalone embedded `*-fenestra-*.zplugin`).
-2. Copy the `FENESTRA/` folder (single shared `BOOT.BIN`, per-firmware thin `PORTS/P_<TAG6>.BIN`, and any `.wlm` / `.nor` modules) to the root of your **slot 0 (`"A:"`, primary slot)** memory card (exFAT or FAT32). One shared memory card supports ZR C 1.10/C 2.00, Z9 C 5.32/C 5.33, and Z6III C 2.01 simultaneously; Fenestra boots exclusively from slot 0 (`"A:"`) without scanning slot 1 (`"B:"`), while ordinary dual-card shooting and explicit `"B:"` I/O remain unaffected.
+1. Install the matching `*-loader.zplugin` (`zr-fenestra-c110-loader.zplugin`, `zr-fenestra-c200-loader.zplugin`, `z9-fenestra-c532-loader.zplugin`, `z9-fenestra-c533-loader.zplugin`, `z6iii-fenestra-c201-loader.zplugin`, or `zf-fenestra-c301-loader.zplugin`) onto the camera with **ZFlashKit** or **ZFlashCli** (or install the standalone embedded `*-fenestra-*.zplugin`).
+2. Copy the `FENESTRA/` folder (single shared `BOOT.BIN`, per-firmware thin `PORTS/P_<TAG6>.BIN`, and any `.wlm` / `.nor` modules) to the root of your **slot 0 (`"A:"`, primary slot)** memory card (exFAT or FAT32). One shared memory card supports ZR C 1.10/C 2.00, Z9 C 5.32/C 5.33, Z6III C 2.01, and Zf C 3.01 simultaneously; Fenestra boots exclusively from slot 0 (`"A:"`) without scanning slot 1 (`"B:"`), while ordinary dual-card shooting and explicit `"B:"` I/O remain unaffected.
 
 To build the complete AnyZCam deliverable bundle locally from unencrypted stock `MAIN`/`EG` images or `128 MiB` `P0` NOR dumps (for example from `ZFlashCli dump P0`) with **zero keys**:
 
@@ -43,6 +76,7 @@ python fenestra.py dist \
   --firmware z9-c532=inputs/z9-c532-main.bin \
   --firmware z9-c533=inputs/z9-c533-main.bin \
   --firmware z63-c201=inputs/z63-c201-main.bin \
+  --firmware zf-c301=inputs/EGZF301.BIN \
   --output build/dist
 ```
 

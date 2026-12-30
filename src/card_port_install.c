@@ -353,10 +353,12 @@ static FxResult inst_collect_routes(const FxPortInstallSpec *spec, FxInstallScra
 #if OP_HAS_XIP_SLAB
 static FxResult inst_migrate_xip_pages(const FxPortInstallSpec *spec, FxInstallScratch *sc, size_t unique_pages) {
     size_t xip_need = 0u;
+    const int isolate = fx_port_private_code(fx_core_services());
     for (size_t i = 0u; i < unique_pages; ++i) {
         uintptr_t page = sc->page_va[i]; sc->page_xip[i] = 0u;
         if (page & (FX_BOOT_PAGE - 1u)) return FX_ARGUMENT;
-        if (inst_probe_ddr_pa(spec, page, FX_TRANSLATE_EL1_READ)) continue;
+        sc->page_orig_pa[i] = inst_probe_ddr_pa(spec, page, FX_TRANSLATE_EL1_READ);
+        if (sc->page_orig_pa[i] && !isolate) continue;
         sc->page_xip[i] = op_is_mmu_prim_page(spec, page) ? 2u : 1u;
         if (sc->page_xip[i] == 1u) {
             uint64_t par = fx_translation_probe(page, FX_TRANSLATE_EL1_READ); uint32_t attr = 0u;
@@ -415,6 +417,16 @@ static FxResult inst_map_and_verify(const FxPortInstallSpec *spec, FxInstallScra
         if (result == FX_OK) { sc->page_open[k] = 1u; ++mapped; }
     }
     if (mapped) op_invalidate_tlb(spec);
+#if OP_HAS_XIP_SLAB
+    /* Verify isolation before the first route store. Never patch a shared
+     * physical page if a remap or writable alias silently failed. */
+    const int isolate = fx_port_private_code(fx_core_services());
+    for (size_t i = 0u; isolate && result == FX_OK && i < unique_pages; ++i) {
+        uint64_t pa = inst_probe_ddr_pa(spec, sc->page_va[i], FX_TRANSLATE_EL1_READ);
+        if (!pa || pa == sc->page_orig_pa[i] ||
+            pa != inst_probe_ddr_pa(spec, sc->page_alias[i], FX_TRANSLATE_EL1_WRITE)) result = FX_CAPABILITY;
+    }
+#endif
     for (size_t i = 0u; result == FX_OK && i < spec->route_count; ++i) {
         if (*(const volatile uint32_t *)OP_ROUTE_WRITE_PTR(sc->page_alias[sc->route_page[i]], sc->route_off[i]) !=
             spec->routes[i].before)

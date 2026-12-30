@@ -6,6 +6,7 @@
 #include "fenestra_port_card_shim.h"
 #include "fenestra_memory.h"
 #include "native_translation_impl.h"
+#include "port_hal.h"
 
 static const FxPortNvmSpec *port_nvm_spec(void) {
     const FxPortServicesV4 *svc = fx_core_services();
@@ -89,6 +90,12 @@ static int nvm_make_io(FxNvmVirtualIO *out) {
     out->open = (int32_t (*)(const char *, uint32_t, uint32_t))sp->open;
     out->read = (uint32_t (*)(int32_t, void *, uint32_t, uint32_t *))sp->read;
     out->write = (uint32_t (*)(int32_t, const void *, uint32_t, uint32_t *, void *))sp->write;
+    const FxPortBoardProfile *b = fx_port_board();
+    if (b && b->card_read_max) {
+        if (b->card_read != sp->read || b->card_write != sp->write) return 0;
+        out->read = fx_port_card_read_capped;
+        out->write = fx_port_card_write_capped;
+    }
     out->close = (uint32_t (*)(int32_t))sp->close;
     out->unlink = (uint32_t (*)(const char *))sp->unlink;
     out->mkdir = (uint32_t (*)(const char *))sp->mkdir;

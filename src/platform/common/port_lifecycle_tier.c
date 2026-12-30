@@ -271,8 +271,7 @@ void fx_port_lifecycle_cache_save(FxPortState *s, const FxIndexCacheEntry *entri
             uint32_t pos = 0u;
             while (pos < bytes) {
                 uint32_t wrote = 0u;
-                uint32_t err = FX_PORT_FN(b->card_write, uint32_t (*)(int32_t, const void *, uint32_t, uint32_t *, void *))(
-                    fd, buf + pos, bytes - pos, &wrote, 0);
+                uint32_t err = fx_port_card_write_capped(fd, buf + pos, bytes - pos, &wrote, 0);
                 if (err || !wrote || wrote > bytes - pos) break;
                 pos += wrote;
             }

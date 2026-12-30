@@ -38,8 +38,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 12665,
-      "sha256": "a12f7674f71298796b52a5ac3d28251ad04c6c64342b9fd47f1613f62a8ade1b"
+      "bytes": 14985,
+      "sha256": "7392a9acf3e54cbe76cf2969011c30e7d472194de3e44f8d9600ea7fbe4be5a4"
     },
     {
       "path": "docs/anyzcam.md",
@@ -203,8 +203,8 @@
     },
     {
       "path": "host/build_card_loader.py",
-      "bytes": 13038,
-      "sha256": "3dba374154c3e500865fae1a19cd97073ab1f2ae09374e5dd6268fa7b05dfdd5"
+      "bytes": 13431,
+      "sha256": "c5ec0416adc5911b8a7c2747fe6e0ec6e9a87e378a249c3a635b27701e943fac"
     },
     {
       "path": "host/build_dist.py",
@@ -453,8 +453,8 @@
     },
     {
       "path": "host/run_binary_e2e.py",
-      "bytes": 161537,
-      "sha256": "a8789ab5affd994a9c402faa0e7fafc9a68758e4da97b566a59234f04dd73dee"
+      "bytes": 161757,
+      "sha256": "5c4572f5cbb9597e9214a3500cf1a2ec1ac6705a06ec7692ad9e6cc8f3f1b401"
     },
     {
       "path": "host/run_coverage_ledger.py",
@@ -1058,8 +1058,8 @@
     },
     {
       "path": "include/fenestra_port_services.h",
-      "bytes": 9943,
-      "sha256": "61d7e3118b7f3effc9b05cd0c760cae111d41a61179bbaeb3d23c39c3ceeddb9"
+      "bytes": 10339,
+      "sha256": "92ca3a194a2a14cd7e755ebca3781efef08f6a5b4e580f445d26fc9bd0dc5496"
     },
     {
       "path": "include/fenestra_ptp.h",
@@ -1297,6 +1297,11 @@
       "sha256": "bf264f9ab62cfc921aaa0bf10cc04b6a1ddcb1827132ca43c8c4a971bf12e6ea"
     },
     {
+      "path": "modules/demo/zf-demo.wlm",
+      "bytes": 10759,
+      "sha256": "003f4fc81de24a63558ba0453c5bda58afe4e646236b0334a59e7e7f83307dc3"
+    },
+    {
       "path": "requirements-host.txt",
       "bytes": 81,
       "sha256": "814e0676173b9f83d744d97e9fc7c03ef6d1c591f797c9cc5c072e47ace2add4"
@@ -1338,8 +1343,8 @@
     },
     {
       "path": "src/card_boot_entry.c",
-      "bytes": 19649,
-      "sha256": "cd497cd86aa4f5e7589ad348301100861c951e6aa4a4a24f405ea328d0c07998"
+      "bytes": 20666,
+      "sha256": "1728ebd7ce743c0cbd8df1973c3c8d669a7e2ad831825094216aa5f4c47b882c"
     },
     {
       "path": "src/card_boot_native.c",
@@ -1358,13 +1363,13 @@
     },
     {
       "path": "src/card_port_install.c",
-      "bytes": 34024,
-      "sha256": "a9b95ce77d6641d25cdadd40a3c4440ec8c157aec4c1a9c939c3b18797e337b6"
+      "bytes": 34720,
+      "sha256": "47a821afeffd0d802297d724cdfc4b7b59acebde83b14368bff0d48d08d23cce"
     },
     {
       "path": "src/card_port_xip.c",
-      "bytes": 14025,
-      "sha256": "d65d2e1beb24195f3d47604492f972df0ffbccceb5ad9be0e17d15914703887b"
+      "bytes": 14231,
+      "sha256": "098ea1fc37351b994da2ee6b4e6f91ab58be7c8bb2f987de5e619f43d650f9d0"
     },
     {
       "path": "src/card_safe_format.c",
@@ -1858,28 +1863,28 @@
     },
     {
       "path": "src/platform/common/port_hal.h",
-      "bytes": 12446,
-      "sha256": "1efc255b0a1b52dcafbcee6769e371f5130adfb631545fb48bd312ab2b2e9215"
+      "bytes": 13415,
+      "sha256": "3e644076f17b116e9ffdf7eddf5ee69736f157f1df58f52687ddbbf822e18046"
     },
     {
       "path": "src/platform/common/port_lifecycle.c",
-      "bytes": 22161,
-      "sha256": "551df5034c683538f6d5ab4c08092c80c380102ebd3b93495b14ceeba8e4bccf"
+      "bytes": 23988,
+      "sha256": "ff843a03272572e04ff8de94b1072b295b4639dde2b91abbdfdb8055655be209"
     },
     {
       "path": "src/platform/common/port_lifecycle_tier.c",
-      "bytes": 23214,
-      "sha256": "7491cd030ac9ebb8c4ea42d54ea73deadbc80cd5afeebcbef8f8ddc7c59693a9"
+      "bytes": 23126,
+      "sha256": "ce805a9ce6fcbbef9bc3183ec03f484e452d106a2cba4830b48e99ce2b61dee0"
     },
     {
       "path": "src/platform/common/port_loader.c",
-      "bytes": 36671,
-      "sha256": "b36a19be184599e3eeab60b61d333b673c2a6df720a680e56b73ece1dc26bab8"
+      "bytes": 36696,
+      "sha256": "c16e9332e8c5bfd60189bc61dd52dc94b95532a43900afd7a303c015a62b3c24"
     },
     {
       "path": "src/platform/common/port_menu_ui.c",
-      "bytes": 28190,
-      "sha256": "f31b1d3fdc45710af584c4d3e108fef894690d78b260e112a5351da898656988"
+      "bytes": 28207,
+      "sha256": "09aeaa2de9cd1ab3c11401614f2719f2ad4b015dcb781d209926ca2c0aa1ed93"
     },
     {
       "path": "src/platform/common/port_module_session.c",
@@ -1903,8 +1908,8 @@
     },
     {
       "path": "src/platform/common/port_nvm_guard_glue.c",
-      "bytes": 9399,
-      "sha256": "644972cf0a94cdd7152d9a573ab988f24ecd5478bd3c31de728ae5c0d62ac309"
+      "bytes": 9683,
+      "sha256": "c102f0535f177bf3122582eacf79a20ddbfa01eca24d318a85e1b0daedbfb42c"
     },
     {
       "path": "src/platform/common/port_observation.c",
@@ -1938,8 +1943,8 @@
     },
     {
       "path": "src/platform/common/port_state.h",
-      "bytes": 17613,
-      "sha256": "1fb322229e99d92b21b01c6b852e2b0b6776fdef973a13c55650f85d72fc8d00"
+      "bytes": 21140,
+      "sha256": "b735c89ddba64182f523931a8b3fc5e629daa8672f752434ecb1f0823ae85acc"
     },
     {
       "path": "src/platform/common/port_task.c",
@@ -2288,8 +2293,8 @@
     },
     {
       "path": "targets/zf-c301.json",
-      "bytes": 16846,
-      "sha256": "d252feb6b66c0e21dab13f46cd5e90e23a7f4a40b1babf0aa99fba7f010dcce0"
+      "bytes": 16871,
+      "sha256": "77bd89c849544f305aa4ec9058974fce6327a9ae5ff84778fcc44b0d44c62f24"
     },
     {
       "path": "targets/zr-c110.json",
