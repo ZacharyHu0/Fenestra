@@ -7,6 +7,7 @@
 #include "fenestra_memory.h"
 #include "native_translation_impl.h"
 #include "port_hal.h"
+#include "fenestra_zf_stream.h"
 
 static const FxPortNvmSpec *port_nvm_spec(void) {
     const FxPortServicesV4 *svc = fx_core_services();
@@ -83,6 +84,74 @@ static uint32_t fx_port_nvm_dir_close(int32_t fd) {
     return ((uint32_t (*)(int32_t))(uintptr_t)b->card_dir_close)(fd);
 }
 
+/* Zf: track per-fd sequential offsets so aligned bulk reads/writes use the
+ * dedicated pool while unaligned/tail I/O stays on the 511-byte small path. */
+enum { NVM_ZF_IO_SLOTS = 8u };
+typedef struct { int32_t fd; uint32_t pos; } NvmZfFd;
+static int32_t (*nvm_zf_open)(const char *, uint32_t, uint32_t);
+static uint32_t (*nvm_zf_close)(int32_t);
+static FxZfIo nvm_zf_io;
+static NvmZfFd nvm_zf_fds[NVM_ZF_IO_SLOTS];
+
+static int nvm_zf_slot(int32_t fd) {
+    for (uint32_t i = 0u; i < NVM_ZF_IO_SLOTS; ++i)
+        if (nvm_zf_fds[i].fd == fd) return (int)i;
+    return -1;
+}
+static void nvm_zf_forget(int32_t fd) {
+    for (uint32_t i = 0u; i < NVM_ZF_IO_SLOTS; ++i)
+        if (nvm_zf_fds[i].fd == fd) nvm_zf_fds[i].fd = -1;
+}
+static int32_t fx_port_nvm_open(const char *path, uint32_t flags, uint32_t attr) {
+    if (!nvm_zf_open) return -1;
+    int32_t fd = nvm_zf_open(path, flags, attr);
+    if (fd >= 0) {
+        int slot = nvm_zf_slot(fd);
+        if (slot < 0) for (uint32_t i = 0u; i < NVM_ZF_IO_SLOTS; ++i)
+            if (nvm_zf_fds[i].fd < 0) { slot = (int)i; break; }
+        if (slot >= 0) { nvm_zf_fds[slot].fd = fd; nvm_zf_fds[slot].pos = 0u; }
+    }
+    return fd;
+}
+static uint32_t fx_port_nvm_close(int32_t fd) {
+    nvm_zf_forget(fd);
+    return nvm_zf_close ? nvm_zf_close(fd) : 1u;
+}
+static uint32_t fx_port_nvm_read(int32_t fd, void *dst, uint32_t bytes, uint32_t *got) {
+    if (!got) return 1u;
+    *got = 0u;
+    if (!nvm_zf_io.read || !dst || !bytes || fd < 0) return 1u;
+    int slot = nvm_zf_slot(fd);
+    if (slot < 0) {
+        uint32_t n = nvm_zf_io.limit && bytes > nvm_zf_io.limit ? nvm_zf_io.limit : bytes;
+        uint32_t err = nvm_zf_io.read(fd, dst, n, got);
+        if (*got > n) { *got = 0u; return err ? err : 1u; }
+        return err;
+    }
+    uint32_t pos = nvm_zf_fds[slot].pos;
+    uint32_t err = fxi_zf_io_read(&nvm_zf_io, fd, pos, dst, bytes, got);
+    if (!err && *got <= bytes) nvm_zf_fds[slot].pos = pos + *got;
+    else if (err) nvm_zf_fds[slot].fd = -1;
+    return err;
+}
+static uint32_t fx_port_nvm_write(int32_t fd, const void *src, uint32_t bytes, uint32_t *done, void *arg) {
+    (void)arg;
+    if (!done) return 1u;
+    *done = 0u;
+    if (!nvm_zf_io.write || !src || !bytes || fd < 0) return 1u;
+    int slot = nvm_zf_slot(fd);
+    if (slot < 0) {
+        uint32_t n = nvm_zf_io.limit && bytes > nvm_zf_io.limit ? nvm_zf_io.limit : bytes;
+        uint32_t err = nvm_zf_io.write(fd, src, n, done, 0);
+        if (*done > n) { *done = 0u; return err ? err : 1u; }
+        return err;
+    }
+    uint32_t pos = nvm_zf_fds[slot].pos;
+    uint32_t err = fxi_zf_io_write(&nvm_zf_io, fd, pos, src, bytes, done);
+    if (!err && *done <= bytes) nvm_zf_fds[slot].pos = pos + *done;
+    else if (err) nvm_zf_fds[slot].fd = -1;
+    return err;
+}
 static int nvm_make_io(FxNvmVirtualIO *out) {
     const FxPortNvmSpec *sp = port_nvm_spec();
     if (!sp || !sp->allocate || !sp->release || !sp->open || !sp->read ||
@@ -95,12 +164,20 @@ static int nvm_make_io(FxNvmVirtualIO *out) {
     out->read = (uint32_t (*)(int32_t, void *, uint32_t, uint32_t *))sp->read;
     out->write = (uint32_t (*)(int32_t, const void *, uint32_t, uint32_t *, void *))sp->write;
     const FxPortBoardProfile *b = fx_port_board();
-    if (b && b->card_read_max) {
+    int wrap = b && b->card_read_max;
+    if (wrap) {
         if (b->card_read != sp->read || b->card_write != sp->write) return 0;
-        out->read = fx_port_card_read_capped;
-        out->write = fx_port_card_write_capped;
+        nvm_zf_open = (int32_t (*)(const char *, uint32_t, uint32_t))sp->open;
+        nvm_zf_close = (uint32_t (*)(int32_t))sp->close;
+        for (uint32_t i = 0u; i < NVM_ZF_IO_SLOTS; ++i) { nvm_zf_fds[i].fd = -1; nvm_zf_fds[i].pos = 0u; }
+        fxi_zf_io_begin(&nvm_zf_io, (FxZfRead)b->card_read, (FxZfWrite)b->card_write, b->card_read_max);
+        out->open = fx_port_nvm_open;
+        out->read = fx_port_nvm_read;
+        out->write = fx_port_nvm_write;
+        out->close = fx_port_nvm_close;
+    } else {
+        out->close = (uint32_t (*)(int32_t))sp->close;
     }
-    out->close = (uint32_t (*)(int32_t))sp->close;
     out->unlink = (uint32_t (*)(const char *))sp->unlink;
     out->mkdir = (uint32_t (*)(const char *))sp->mkdir;
     out->now_ms = fx_port_nvm_now_ms;

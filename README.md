@@ -37,7 +37,7 @@ The [Zf profile](targets/zf-c301.json) uses the shared Core and a 21,284-byte [t
 
 ### Zf C 3.01 安装与验证
 
-**已安装本版加载器的用户**　T1 修复了在 Fenestra → Modules 中把 `zf-demo` 从 Off 切回 On 时误报 `Invalid` 的问题，已在 Zf C 3.01 真机确认。请重新下载下方安装包，备份并只替换主 SD 卡中的 `FENESTRA/BOOT.BIN`。无需重刷机身或清除虚拟 NVM。若模块仍处于关闭状态，可直接在 Modules 中重新启用，保存后重启。
+**已安装本版加载器的用户**　2027-01-01 更新已在 Zf C 3.01 真机确认：在原有 64 KiB 对齐大块读的基础上，把 NVM 槽读写、`INDEX.FXC` 索引读写与写入路径也改为对齐缓冲 + cache 维护（对齐大块最多 64 KiB；非对齐、尾部、回退与加载器仍走 511 B 小读写）。请重新下载下方安装包，备份后只替换主 SD 卡中的 `FENESTRA/BOOT.BIN`（SHA-256：`88bc4d0c22aa0d26983875453a476ac44ab819241276b6f7b7c8dd510442c271`）。无需重刷机身或清除虚拟 NVM。若模块仍处于关闭状态，可直接在 Modules 中重新启用，保存后重启。
 
 **[下载 Zf 安装包](https://github.com/ZacharyHu0/Fenestra/releases/download/v1.0.0-zf-c301/Fenestra-v1.0-Zf-C3.01-SD.zip)**，解压到电脑。压缩包顶层的 `zf-fenestra-c301-loader.zplugin` 用于安装机身加载器，`FENESTRA/` 文件夹用于日常插卡启动。无需编译，也无需下载 Source code。
 
@@ -75,6 +75,8 @@ FENESTRA/
 
 安全弹出卡，插入 Zf 的**全尺寸 SD 卡槽**（主卡，非 microSD），再装入电池。直接拨至 ON正常开机，**不要按服务模式组合键**。
 
+**运行时文件（自动生成，请勿手动删除）**　`INDEX.FXC`（模块索引缓存，存在已启用 `.wlm` 且缓存缺失时自动生成/更新）、`S_6891ED.0` / `S_6891ED.1`（`Enable` 等启动设置的双槽日志，切换 `Enable` 或 `Reset settings` 时自动交替写入；缺失时默认 `Enable: Off`）、`NVM/6891ED/B_<XX>.0` / `B_<XX>.1`（虚拟 NVM 双槽数据，首个启用模块触发 Virtual NVM 时创建目录、写 NVM 块并 flush 时生成）、`B_6891ED.FLG`（启动中标志，`Enable` 激活时创建、正常关机删除；异常残留会进入 Safe Mode，请在菜单里重新确认 `Enable` 而不是手删）。这些文件由系统自动生成和维护，正常使用中不要手动删除或修改；需要清理请使用相机菜单（`Clear virtual NVM` / `Reset settings`）或正常关机完成。
+
 #### 4. 分别验证框架和演示模块
 
 - **框架**　按 MENU 打开扳手图标的设置菜单（Setup Menu）。同时看到 **Fenestra** 和 **WonderLantern** 两个菜单项，就说明框架已加载。若入口不全，请先检查主卡路径是否多套了一层文件夹，并核对机身加载器版本。
@@ -82,13 +84,15 @@ FENESTRA/
 
 ### Zf quick start in English
 
-**Updating an existing installation** · The T1 fix was verified on a Zf C 3.01. It resolves an incorrect `Invalid` message when switching `zf-demo` from Off back to On in Fenestra → Modules. If you already have this release's loader, download the ZIP again, back up the original `FENESTRA/BOOT.BIN` and replace just that file. Keep the loader and virtual NVM intact. Re-enable the module in the menu if needed, wait for saving to finish and restart.
+**Updating an existing installation** · The 2027-01-01 update was verified on a Zf C 3.01: NVM-slot, `INDEX.FXC` and write I/O now also use the aligned pool with cache maintenance (aligned chunks up to 64 KiB; unaligned, tail, fallback and the loader stay on the 511-byte small path) on top of the existing 64 KiB aligned reads. Download the ZIP again, back up the original `FENESTRA/BOOT.BIN` and replace just that file (`BOOT.BIN` SHA-256: `88bc4d0c22aa0d26983875453a476ac44ab819241276b6f7b7c8dd510442c271`). Keep the loader and virtual NVM intact. Re-enable the module in the menu if needed, wait for saving to finish and restart.
 
 1. [Download and extract the Zf release ZIP](https://github.com/ZacharyHu0/Fenestra/releases/download/v1.0.0-zf-c301/Fenestra-v1.0-Zf-C3.01-SD.zip). Start with stock Nikon Zf **C 3.01**, a backed-up full-size SD card and a fully charged battery. If this exact loader is already installed, skip to step 4. Never install over another patch. Interrupting a firmware write can damage the camera.
 2. Use [ZFlashKit](https://github.com/AnyZcam/ZFlashKit) to prepare a Zf service SD card with ZFlashCore. Insert it and the battery with the camera off. Hold **i + Delete + OK** while switching on. Look for repeating groups of three green flashes, then connect USB.
 3. In ZFlashKit, select **Install → Choose File…**, select `zf-fenestra-c301-loader.zplugin` from the ZIP's top level, verify the camera and firmware, and choose **Start Install**. Wait for **Plugin Installed**. Alternatively, close ZFlashKit and use the [ZFlashCli](https://github.com/AnyZcam/ZFlashCli) commands above from the extracted directory. Substitute your port for `COM3`. Run one line at a time. Require an empty history and a successful check before installing, then confirm `phase=ACTIVE` and `pending_tag=none`. Keep USB and power connected until verification finishes.
 4. Disconnect USB after installation, switch off and remove the battery. Merge **`FENESTRA/`** into the **root of the full-size SD card**, preserving settings and virtual NVM. Reinsert the card, then the battery. Switch on normally without holding any buttons.
 5. Under **MENU → Setup Menu** (wrench), look for both **Fenestra** and **WonderLantern**. To test module loading, turn on **Fenestra → Enable**, enable `zf-demo` under **Modules**, wait for saving to finish and restart. Open **WonderLantern → demo** and look for green character rain.
+
+**Runtime-generated files (automatic; do not delete by hand)** · `INDEX.FXC` (module catalog cache), `S_6891ED.0/.1` (dual-slot startup-settings journal), `NVM/6891ED/B_<XX>.0/.1` (Card-Backed Virtual NVM slots), and `B_6891ED.FLG` (boot-in-progress flag) are created and maintained automatically by Core. Do not delete or edit them manually; use the camera menu (`Enable`, `Clear virtual NVM`, `Reset settings`) or a clean shutdown instead. A leftover `B_6891ED.FLG` after an abnormal shutdown puts the next boot into Safe Mode until `Enable` is confirmed in the menu.
 
 ### Build the Zf card-boot version from source (optional)
 

@@ -4,6 +4,8 @@
 enum { ZLINE=64u, ZSECTOR=512u, ZWINDOW=65536u, POOL_BYTES=ZWINDOW+2u*ZLINE };
 #ifdef FX_ZF_STREAM_TEST
 #include "zf_test_backend.h"
+static int zf_write_profile(FxZfWrite write) { (void)write; uint32_t limit = 0u; return zf_profile((FxZfRead)0, &limit); }
+static int zf_io_active(void) { return zf_active(); }
 #else
 #include "platform/common/port_state.h"
 #include "fenestra_port_card_shim.h"
@@ -21,6 +23,11 @@ static int zf_active(void) {
     FxStartupService *svc=st?fx_port_core_startup(st):0;
     return svc && !fx_startup_service_shutting_down(svc) && fx_port_active_drive()=='A' && fx_card_port_card_mounted();
 }
+static int zf_write_profile(FxZfWrite write) {
+    const FxPortBoardProfile *b=fx_port_board();
+    return b && b->card_write==0x402e68b0u && (uintptr_t)write==b->card_write;
+}
+static int zf_io_active(void) { return fx_port_active_drive()=='A' && fx_card_port_card_mounted(); }
 static uint8_t *zf_pool_get(uint32_t n){return ((void *(*)(uint32_t))(uintptr_t)0x40ca0b24u)(n);}
 static void zf_pool_put(uint8_t *p){((void (*)(void *))(uintptr_t)0x40ca0cd4u)(p);}
 static int zf_pool_range(uintptr_t p){return p>=UINT64_C(0xa14c00000) && p<=UINT64_C(0xa15bff000)-POOL_BYTES;}
@@ -115,5 +122,95 @@ uint32_t fxi_zf_read_all(FxZfRead read,uint32_t limit,uint32_t extent,int32_t fd
     }
     fxi_zf_end(&stream);
     return err;
+}
+static int zf_io_pool_get(uint8_t **raw) {
+    uint8_t *r=zf_pool_get(POOL_BYTES);
+    if(!r)return 0;
+    if(!zf_pool_range((uintptr_t)r) || ((uintptr_t)r&(ZLINE-1u)))return -1;
+    *raw=r;return 1;
+}
+static uint32_t zf_io_small_read(FxZfIo *io,int32_t fd,void *dst,uint32_t n,uint32_t *got) {
+    if(io->limit && n>io->limit)n=io->limit;
+    uint32_t err=io->read(fd,dst,n,got);
+    if(*got>n){*got=0u;return err?err:1u;}
+    return err;
+}
+static uint32_t zf_io_small_write(FxZfIo *io,int32_t fd,const void *src,uint32_t n,uint32_t *done) {
+    if(io->limit && n>io->limit)n=io->limit;
+    uint32_t err=io->write(fd,src,n,done,0);
+    if(*done>n){*done=0u;return err?err:1u;}
+    return err;
+}
+void fxi_zf_io_begin(FxZfIo *io,FxZfRead read,FxZfWrite write,uint32_t limit){
+    *io=(FxZfIo){.read=read,.write=write,.limit=limit};
+    io->enabled=zf_profile(read,&io->limit)?1u:0u;
+    io->write_ok=io->enabled && write && zf_write_profile(write)?1u:0u;
+}
+uint32_t fxi_zf_io_read(FxZfIo *io,int32_t fd,uint32_t pos,void *dst,uint32_t n,uint32_t *got){
+    if(!got)return 1u;
+    *got=0u;
+    if(!io || !io->read || !dst || !n || fd<0)return 1u;
+    if(!io->enabled || !zf_io_active())return zf_io_small_read(io,fd,dst,n,got);
+    if(pos&(ZSECTOR-1u)){
+        uint32_t take=ZSECTOR-(pos&(ZSECTOR-1u));
+        if(take>n)take=n;
+        return zf_io_small_read(io,fd,dst,take,got);
+    }
+    if(n<ZSECTOR)return zf_io_small_read(io,fd,dst,n,got);
+    uint32_t take=n&~(ZSECTOR-1u);
+    if(take>ZWINDOW)take=ZWINDOW;
+    uint8_t *raw=0;
+    int have=zf_io_pool_get(&raw);
+    if(have==0)return zf_io_small_read(io,fd,dst,n,got);
+    if(have<0)return 1u;
+    uint8_t *p=raw+ZLINE;
+    volatile uint8_t *lo=p-ZLINE,*hi=p+take;
+    for(uint32_t i=0;i<ZLINE;++i){lo[i]=0x35u;hi[i]=0xcau;}
+    zf_cache(0x40d30e58u,p-ZLINE,ZLINE);zf_cache(0x40d30e58u,p+take,ZLINE);
+    zf_cache(0x40d30dd0u,p,take);
+    uint32_t actual=0u;
+    uint32_t err=io->read(fd,p,take,&actual);
+    if(err || actual>take){zf_pool_put(raw);return err?err:1u;}
+    zf_cache(0x40d30d48u,p,take);
+    int ok=zf_io_active();
+    for(uint32_t i=0;i<ZLINE && ok;++i)if(lo[i]!=0x35u || hi[i]!=0xcau)ok=0;
+    if(ok && actual)memcpy(dst,p,actual);
+    zf_pool_put(raw);
+    if(!ok)return 1u;
+    *got=actual;
+    return 0u;
+}
+uint32_t fxi_zf_io_write(FxZfIo *io,int32_t fd,uint32_t pos,const void *src,uint32_t n,uint32_t *done){
+    if(!done)return 1u;
+    *done=0u;
+    if(!io || !io->write || !src || !n || fd<0)return 1u;
+    if(!io->enabled || !io->write_ok || !zf_io_active())return zf_io_small_write(io,fd,src,n,done);
+    if(pos&(ZSECTOR-1u)){
+        uint32_t take=ZSECTOR-(pos&(ZSECTOR-1u));
+        if(take>n)take=n;
+        return zf_io_small_write(io,fd,src,take,done);
+    }
+    if(n<ZSECTOR)return zf_io_small_write(io,fd,src,n,done);
+    uint32_t take=n&~(ZSECTOR-1u);
+    if(take>ZWINDOW)take=ZWINDOW;
+    uint8_t *raw=0;
+    int have=zf_io_pool_get(&raw);
+    if(have==0)return zf_io_small_write(io,fd,src,n,done);
+    if(have<0)return 1u;
+    uint8_t *p=raw+ZLINE;
+    volatile uint8_t *lo=p-ZLINE,*hi=p+take;
+    for(uint32_t i=0;i<ZLINE;++i){lo[i]=0x35u;hi[i]=0xcau;}
+    memcpy(p,src,take);
+    zf_cache(0x40d30e58u,p-ZLINE,ZLINE);zf_cache(0x40d30e58u,p+take,ZLINE);
+    zf_cache(0x40d30d48u,p,take);
+    uint32_t actual=0u;
+    uint32_t err=io->write(fd,p,take,&actual,0);
+    if(err || actual>take){zf_pool_put(raw);return err?err:1u;}
+    int ok=1;
+    for(uint32_t i=0;i<ZLINE;++i)if(lo[i]!=0x35u || hi[i]!=0xcau){ok=0;break;}
+    zf_pool_put(raw);
+    if(!ok)return 1u;
+    *done=actual;
+    return 0u;
 }
 #endif

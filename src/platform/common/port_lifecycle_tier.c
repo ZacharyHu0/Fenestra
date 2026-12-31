@@ -1,4 +1,5 @@
 #include "port_state.h"
+#include "fenestra_zf_stream.h"
 #include "fenestra_module_lifecycle.h"
 #include "fenestra_memory.h"
 #include "fenestra_nvm_guard.h"
@@ -252,10 +253,12 @@ FxResult fx_port_lifecycle_cache_load(FxPortState *s, const FxDiscoveredModule *
     uint32_t max_bytes = (uint32_t)sizeof(FxIndexCacheHeader) + FX_INDEX_CACHE_MAX * (uint32_t)sizeof(FxIndexCacheEntry);
     uint8_t *raw = fx_port_allocate(max_bytes);
     uint32_t got = 0u, read_err = 0u;
+    FxZfIo io;
+    fxi_zf_io_begin(&io, (FxZfRead)b->card_read, (FxZfWrite)b->card_write, b->card_read_max);
     if (raw) {
         while (got < max_bytes) {
             uint32_t chunk = 0u;
-            uint32_t err = fx_port_card_read_capped(fd, raw + got, max_bytes - got, &chunk);
+            uint32_t err = fxi_zf_io_read(&io, fd, got, raw + got, max_bytes - got, &chunk);
             if (err || chunk > max_bytes - got) { read_err = 1u; break; }
             got += chunk;
             if (!chunk) break;
@@ -294,10 +297,12 @@ void fx_port_lifecycle_cache_save(FxPortState *s, const FxIndexCacheEntry *entri
         path[0] = fx_port_active_drive();
         int32_t fd = fx_port_card_open(path, 0x301u, 0u);
         if (fd >= 0) {
+            FxZfIo io;
+            fxi_zf_io_begin(&io, (FxZfRead)b->card_read, (FxZfWrite)b->card_write, b->card_read_max);
             uint32_t pos = 0u;
             while (pos < bytes) {
                 uint32_t wrote = 0u;
-                uint32_t err = fx_port_card_write_capped(fd, buf + pos, bytes - pos, &wrote, 0);
+                uint32_t err = fxi_zf_io_write(&io, fd, pos, buf + pos, bytes - pos, &wrote);
                 if (err || !wrote || wrote > bytes - pos) break;
                 pos += wrote;
             }
