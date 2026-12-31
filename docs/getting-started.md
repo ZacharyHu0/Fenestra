@@ -43,7 +43,7 @@ python fenestra.py dist \
   --output build/dist
 ```
 
-`build/dist` must not already exist (unless `--overwrite` is passed). The packager builds inside a sibling staging directory and publishes atomically only after every target and `manifest.json` succeed (deleting the staging directory on any failure). It verifies each stock input's complete SHA-256, checks 24-bit `<TAG6>` uniqueness across declarative `targets/*.json` profiles, compiles and verifies the Frozen Card Loaders (`<= 8,192 B`, `data_bss = 0`, `simd_fp = 0`), the single shared universal `FNB3+FPI1` `BOOT.BIN` Core (`467,280 B`, `866` exports), thin per-firmware `PORTS/P_<TAG6>.BIN` Ports (`21,284–21,328 B`, `22` imports, `52` routes), and standalone embedded cores, replay-verifies every `.zplugin` against its stock image, and writes:
+`build/dist` must not already exist (unless `--overwrite` is passed). The packager builds inside a sibling staging directory and publishes atomically only after every target and `manifest.json` succeed (deleting the staging directory on any failure). It verifies each stock input's complete SHA-256, checks 24-bit `<TAG6>` uniqueness across declarative `targets/*.json` profiles, compiles and verifies the Frozen Card Loaders (`<= 8,192 B`, `data_bss = 0`, `simd_fp = 0`), the single shared universal `FNB3+FPI1` `BOOT.BIN` Core (`467,304 B`, `869` exports), thin per-firmware `PORTS/P_<TAG6>.BIN` Ports (`21,284–21,328 B`, `22` imports, `52` routes), and standalone embedded cores, replay-verifies every `.zplugin` against its stock image, and writes:
 
 - `build/dist/plugins/zr-fenestra-c110-loader.zplugin`, `zr-fenestra-c200-loader.zplugin`, `z9-fenestra-c532-loader.zplugin`, `z9-fenestra-c533-loader.zplugin`, `z6iii-fenestra-c201-loader.zplugin`, and `zf-fenestra-c301-loader.zplugin` (recommended card-boot hooks)
 - `build/dist/plugins/zr-fenestra-c110.zplugin`, `zr-fenestra-c200.zplugin`, `z9-fenestra-c532.zplugin`, `z9-fenestra-c533.zplugin`, `z6iii-fenestra-c201.zplugin`, and `zf-fenestra-c301.zplugin` (standalone embedded builds; omit with `--no-embedded`)
@@ -52,7 +52,7 @@ python fenestra.py dist \
 
 ## 4. Build individual targets
 
-All six targets build identically with zero model-specific capture or trace flags (`BOOT.BIN` is `467,280 B` and every thin Port is `21,284–21,328 B`; ad-hoc EL1 probes use `USB Debug` `op = 9`):
+All six targets build identically with zero model-specific capture or trace flags (`BOOT.BIN` is `467,304 B` and every thin Port is `21,284–21,328 B`; ad-hoc EL1 probes use `USB Debug` `op = 9`):
 
 ```sh
 # Lightweight Frozen Card Loader .zplugin for any single target
@@ -118,7 +118,7 @@ The Fenestra menu provides `Enable`, `Settings` (card-boot read-only status), `M
 - **`Safe format`** (`0x7ff8`, card-boot default `On`): Fenestra-preserving media-cleanup mode wiping media folders (`DCIM`, `CLIPDATA` on ZR, `MISC`) while preserving `A:\FENESTRA\` and `A:\SAPPLED.BIN`; switch `Off` when a genuine stock format is needed.
 - **`Clear virtual NVM`** (`0x7ffb`, card-boot): removes `A:\FENESTRA\NVM\<TAG6>\` and resets the Shadow Cache on the worker thread.
 - **`Reset settings`** (`0x7ff9`): enabled **only** when all present `S_<TAG6>.0/1` journal slots report `FX_INTEGRITY` corruption; dispatches `FX_START_RESET` to restore `Enable: Off` while preserving `B_<TAG6>.FLG` and any valid foreign-identity records.
-- **`About`** (`0x7ffc` -> page `0x7002`, reader `0x7003` with `Prev`/`Next`): 7-row menu showing `Fenestra` (version `1.0.0`, `FxCorePort v4`, active target), read-only `Fenestra Author` (non-enterable by default unless an active `FxAboutEasterEgg` is attached), `Port` (model, firmware, `<TAG6>`, `52` routes, Port author/version), read-only `Port Author` (non-enterable by default unless populated), `License` (`PolyForm-Noncommercial-1.0.0` + `EXCEPTIONS.md`), `Credits & Notice`, and `Back`.
+- **`About`** (`0x7ffc` -> page `0x7002`, reader `0x7003` with `Prev`/`Next`): 7-row menu showing `Fenestra` (version `1.0.0`, `FxCorePort v4`, active target), `Fenestra Contributors` (single contributor verbatim or `<first> et al.` for multiple; opens the paged Contributors list by default or an active `FxAboutEasterEgg` when attached), `Port` (model, firmware, `<TAG6>`, `52` routes, Port contributors/version), `Port Contributors` (same list-or-easter-egg behavior), `License` (`PolyForm-Noncommercial-1.0.0` + `EXCEPTIONS.md`), `Credits & Notice`, and `Back`.
 
 If an abnormal shutdown leaves `A:\FENESTRA\B_<TAG6>.FLG` on the card, Fenestra boots into `Safe mode` (leaving modules unloaded while keeping `Modules` and `USB Debug` usable). Toggling `Enable` from `Safe mode` persists `FX_STARTUP_AUTO`, clears `B_<TAG6>.FLG`, and sets `Next On`.
 

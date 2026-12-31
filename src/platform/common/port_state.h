@@ -87,7 +87,7 @@ struct FxPortState {
     _Atomic uint32_t modules;
     _Atomic(FxObservation *) observation;
     _Atomic uint64_t observation_boot, observation_disconnect;
-    _Atomic uint32_t boot_settled, task_start_error, loader_started;
+    _Atomic uint32_t boot_settled, nvm_replay_closed, task_start_error, loader_started;
     _Atomic uint32_t ptp_ext_lock;
     void *ptp_ext_slab;
     uint32_t ptp_ext_payload;
@@ -228,6 +228,7 @@ uint32_t fx_port_lifecycle_trigger(FxPortState *s, uint32_t trigger_mask);
 uint32_t fx_port_lifecycle_leave(FxPortState *s, uint32_t trigger_mask);
 void fx_port_lifecycle_poll(FxPortState *s);
 void fx_port_lifecycle_shutdown(FxPortState *s);
+int fx_port_lifecycle_stop_retained(FxPortState *s);
 FxResult fx_port_lifecycle_cache_load(FxPortState *s, const FxDiscoveredModule *inv, uint32_t inv_count,
                                       const uint8_t target_sha[32], FxIndexCacheEntry **out_entries, uint32_t *out_count);
 void fx_port_lifecycle_cache_save(FxPortState *s, const FxIndexCacheEntry *entries, uint32_t count,
@@ -287,6 +288,7 @@ static inline FxNativePage *fx_port_setup_parent(FxPortState *s, FxNativePage *p
         return &s->setup_page;
     }
 #endif
+    (void)s;
     return p;
 }
 static inline int fx_port_publish_setup(FxPortState *s, FxNativePage *p, uintptr_t expected) {

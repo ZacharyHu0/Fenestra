@@ -261,7 +261,7 @@ void fx_port_worker_run_inline(FxPortModuleWorker *w,uint32_t auto_reclaim) {
     FxPlatformOwner *platform=&((FxPortServices *)w->service.backend.context)->platform;
     if(!worker_init_session(w,platform)) {
         if(auto_reclaim) {
-            for(uint32_t k=0u;k<200u && w->service.stop_state==FX_SERVICE_STOP_FAULT_PENDING;++k) {
+            for(uint32_t k=0u;k<200u && __atomic_load_n(&w->service.stop_state,__ATOMIC_ACQUIRE)==FX_SERVICE_STOP_FAULT_PENDING;++k) {
                 fx_service_fault_poll(&w->service);(void)fx_port_task_delay_ticks(1u);
             }
             drain_scene_bounded(platform);
@@ -281,7 +281,7 @@ void fx_port_worker_run_inline(FxPortModuleWorker *w,uint32_t auto_reclaim) {
         }
         if(atomic_load_explicit(&w->phase,memory_order_acquire)==FX_PORT_WORKER_FAULT) {
             w->wait.armed=0u;
-            if(w->service.stop_state==FX_SERVICE_STOP_FAULT_PENDING)(void)fx_port_task_delay_ticks(auto_reclaim?1u:100u);
+            if(__atomic_load_n(&w->service.stop_state,__ATOMIC_ACQUIRE)==FX_SERVICE_STOP_FAULT_PENDING)(void)fx_port_task_delay_ticks(auto_reclaim?1u:100u);
             else if(auto_reclaim){drain_scene_bounded(owner);return;}
             else park(w,loop_ticket,fx_native_scene_needs_poll(owner)?1u:UINT32_MAX);
             continue;
@@ -323,7 +323,7 @@ static int worker_entry_valid(const FxDiscoveredModule *entry,uint32_t capabilit
 static int worker_args_valid(void *allocation,uint32_t bytes,void *session_allocation,uint32_t session_bytes,
                              const FxDiscoveredModule *entry,uint32_t owner,uint32_t generation,
                              FxServiceBackend backend,FxWorkerWait *ready_wait,FxPortModuleWorker **out) {
-    if(!out || *out || !owner || owner>65535u || !generation || !backend.call || !backend.stop ||
+    if(!out || __atomic_load_n(out,__ATOMIC_ACQUIRE) || !owner || owner>65535u || !generation || !backend.call || !backend.stop ||
        !callback((uintptr_t)backend.call) || !callback((uintptr_t)backend.stop))return 0;
     if(!native_ram(allocation,bytes) || bytes<sizeof(FxPortModuleWorker) ||
        !native_ram(session_allocation,session_bytes) ||
@@ -366,7 +366,7 @@ FxResult fx_port_worker_init_pooled(void *allocation,uint32_t bytes,void *sessio
     w->service.wake_context=&w->wait;w->service.wake_callback=fx_worker_wait_signal;
     FxResult r=fx_port_session_init_stacks(session_allocation,session_bytes,entry->bytes,entry->image_bytes,entry->stacks,&w->session,&w->buffers);
     if(r!=FX_OK){fault_worker(w,r);return r;}
-    atomic_store_explicit(&w->phase,FX_PORT_WORKER_LOADING,memory_order_release);*out=w;
+    atomic_store_explicit(&w->phase,FX_PORT_WORKER_LOADING,memory_order_release);__atomic_store_n(out,w,__ATOMIC_RELEASE);
     return FX_OK;
 }
 FxResult fx_port_worker_launch_standalone(FxPortModuleWorker *w) {
@@ -382,7 +382,7 @@ FxResult fx_port_worker_start_preloaded(void *allocation,uint32_t bytes,void *se
     FxResult r=fx_port_worker_init_pooled(allocation,bytes,session_allocation,session_bytes,entry,owner,generation,
                                           capabilities,backend,ready_wait,preloaded,preloaded_capacity,preloaded_mem,out);
     if(r!=FX_OK)return r;
-    return fx_port_worker_launch_standalone(*out);
+    return fx_port_worker_launch_standalone(__atomic_load_n(out,__ATOMIC_ACQUIRE));
 }
 void *fx_port_worker_stack_top(const FxPortModuleWorker *w) {
     return (w && w->magic==MAGIC && w->buffers.kernel_stack)
@@ -413,7 +413,7 @@ int fx_port_worker_quiesced(const FxPortModuleWorker *w) {
     if(!w || w->magic!=MAGIC)return 1;
     uint32_t phase=atomic_load_explicit(&w->phase,memory_order_acquire);
     if(phase==FX_PORT_WORKER_QUIESCED)return 1;
-    return phase==FX_PORT_WORKER_FAULT && w->service.stop_state!=FX_SERVICE_STOP_FAULT_PENDING;
+    return phase==FX_PORT_WORKER_FAULT && __atomic_load_n(&w->service.stop_state,__ATOMIC_ACQUIRE)!=FX_SERVICE_STOP_FAULT_PENDING;
 }
 uint32_t fx_port_worker_phase(const FxPortModuleWorker *w){return w && w->magic==MAGIC?atomic_load_explicit(&w->phase,memory_order_acquire):FX_PORT_WORKER_EMPTY;}
 uint32_t fx_port_worker_error(const FxPortModuleWorker *w){return w && w->magic==MAGIC?atomic_load_explicit(&w->error,memory_order_acquire):FX_ARGUMENT;}
