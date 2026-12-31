@@ -35,6 +35,8 @@ The [Zf profile](targets/zf-c301.json) uses the shared Core and a 21,284-byte [t
 
 ### Zf C 3.01 安装与验证
 
+**已安装本版加载器的用户**　T1 修复了在 Fenestra → Modules 中把 `zf-demo` 从 Off 切回 On 时误报 `Invalid` 的问题，已在 Zf C 3.01 真机确认。请重新下载下方安装包，备份并只替换主 SD 卡中的 `FENESTRA/BOOT.BIN`。无需重刷机身或清除虚拟 NVM。若模块仍处于关闭状态，可直接在 Modules 中重新启用，保存后重启。
+
 **[下载 Zf 安装包](https://github.com/ZacharyHu0/Fenestra/releases/download/v1.0.0-zf-c301/Fenestra-v1.0-Zf-C3.01-SD.zip)**，解压到电脑。压缩包顶层的 `zf-fenestra-c301-loader.zplugin` 用于安装机身加载器，`FENESTRA/` 文件夹用于日常插卡启动。无需编译，也无需下载 Source code。
 
 **准备工作**　仅适用于已运行尼康官方 **Zf C 3.01** 的机身。先在相机设置菜单的“固件版本”中核对版本，备份 SD 卡并充满电池。刷写有损坏机身的风险，写入和校验期间请勿关机、断开 USB 或取出电池。若已安装本包的加载器，直接跳到第 3 步。若装有其他机身插件，请先核对安装记录，按原插件的说明恢复官方基线，切勿叠加安装。
@@ -78,6 +80,8 @@ FENESTRA/
 
 ### Zf quick start in English
 
+**Updating an existing installation** · The T1 fix was verified on a Zf C 3.01. It resolves an incorrect `Invalid` message when switching `zf-demo` from Off back to On in Fenestra → Modules. If you already have this release's loader, download the ZIP again, back up the original `FENESTRA/BOOT.BIN` and replace just that file. Keep the loader and virtual NVM intact. Re-enable the module in the menu if needed, wait for saving to finish and restart.
+
 1. [Download and extract the Zf release ZIP](https://github.com/ZacharyHu0/Fenestra/releases/download/v1.0.0-zf-c301/Fenestra-v1.0-Zf-C3.01-SD.zip). Start with stock Nikon Zf **C 3.01**, a backed-up full-size SD card and a fully charged battery. If this exact loader is already installed, skip to step 4. Never install over another patch. Interrupting a firmware write can damage the camera.
 2. Use [ZFlashKit](https://github.com/AnyZcam/ZFlashKit) to prepare a Zf service SD card with ZFlashCore. Insert it and the battery with the camera off. Hold **i + Delete + OK** while switching on. Look for repeating groups of three green flashes, then connect USB.
 3. In ZFlashKit, select **Install → Choose File…**, select `zf-fenestra-c301-loader.zplugin` from the ZIP's top level, verify the camera and firmware, and choose **Start Install**. Wait for **Plugin Installed**. Alternatively, close ZFlashKit and use the [ZFlashCli](https://github.com/AnyZcam/ZFlashCli) commands above from the extracted directory. Substitute your port for `COM3`. Run one line at a time. Require an empty history and a successful check before installing, then confirm `phase=ACTIVE` and `pending_tag=none`. Keep USB and power connected until verification finishes.
@@ -100,7 +104,7 @@ To rebuild the demo without firmware inputs, run the following command. The outp
 python fenestra.py module modules/demo/sdk.c --target zf-c301 --id zf-demo --lifecycle-tier resident --output-dir build/zf-demo
 ```
 
-**Hardware check.** On one Zf C 3.01 with SD and microSD installed, both menu entries appeared on the first start after battery reinsertion. The camera also restarted after 10 seconds at OFF. The loader recognizes initial card detection while retaining the hot-insertion and mount-error checks. The Zf port keeps the original Setup page and retained code pages intact and stops polling the drive after shutdown. These checks cover card boot and power cycling only.
+**Hardware check.** On one Zf C 3.01 with SD and microSD installed, both menu entries appeared on the first start after battery reinsertion. The camera also restarted after 10 seconds at OFF. The loader recognizes initial card detection while retaining the hot-insertion and mount-error checks. The Zf port keeps the original Setup page and retained code pages intact and stops polling the drive after shutdown. A separate T1 check confirmed that the demo can be switched off and back on. Other features still require hardware testing.
 
 ## Getting started
 
