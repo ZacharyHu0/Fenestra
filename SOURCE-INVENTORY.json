@@ -189,7 +189,7 @@
     {
       "path": "host/architecture_baseline.json",
       "bytes": 7995,
-      "sha256": "2d426a417e0910f3997a6f2fad57caef84becb4ceb7581858f90fa2cb8733761"
+      "sha256": "fe7f1d54f3e9f12abf20f0822008136fbb166bd203e602d78f34f17940e4381c"
     },
     {
       "path": "host/build_c110_menu.py",
@@ -1267,21 +1267,6 @@
       "sha256": "31d528355f034a0fd9697c6c3630f8cb363db1dd92762dd88adfc1a951a7e1d8"
     },
     {
-      "path": "include/fenestra_zf_stream.h",
-      "bytes": 1242,
-      "sha256": "d716d3cc8ae06031d83d66d66f72594bd86907f570f291391ddf28c833e04470"
-    },
-    {
-      "path": "include/zf_blocks.h",
-      "bytes": 2704,
-      "sha256": "5612fabc8f2bc5b8f60a17422779525e373179ce640cd1d7d92f9867009c3e2b"
-    },
-    {
-      "path": "include/zf_port_read.h",
-      "bytes": 3714,
-      "sha256": "e55be8f69907f6948fc4c362eef1bbed6a7a3a1aec9e435ccfb033b9b48da9cc"
-    },
-    {
       "path": "linux/fenestra_agent.c",
       "bytes": 20965,
       "sha256": "c367f237362174802ff02f2da95802ac3cff2c3457accff0ca0ef594c2c271c8"
@@ -1373,8 +1358,8 @@
     },
     {
       "path": "src/card_payload.c",
-      "bytes": 11422,
-      "sha256": "b97c2ba45f3e88c9cd6ecca2d3a7d85bed55a9b368043efd623dc2f83f5a623b"
+      "bytes": 11097,
+      "sha256": "dcb107551b1c15865bb9ead9b680f3cdb1480ae97b5ff4dc1ea40d2f537a036e"
     },
     {
       "path": "src/card_port_install.c",
@@ -1393,8 +1378,8 @@
     },
     {
       "path": "src/core_port.c",
-      "bytes": 24713,
-      "sha256": "f79e8f8e24ede3fff1adfe9a1b5a3d87e6fc63e9c396191088143629e7bd1343"
+      "bytes": 24592,
+      "sha256": "b41aedb6d8f9fa70a7a060009d292054b6cbd9862808f662fd3710994fb64cd3"
     },
     {
       "path": "src/core_port_profiles.h",
@@ -1435,6 +1420,11 @@
       "path": "src/extensions_streams.c",
       "bytes": 14330,
       "sha256": "638004f09b6004dfef22fa32b58be2ade9d3fa46d5b95e246ddc4f0b264e8757"
+    },
+    {
+      "path": "src/fenestra_zf_stream.h",
+      "bytes": 2086,
+      "sha256": "b9f855d9422fea283704c5e8e166834ecedb4f90b457721f93aa7583c7a2fe1d"
     },
     {
       "path": "src/file_card.c",
@@ -1893,8 +1883,8 @@
     },
     {
       "path": "src/platform/common/port_loader.c",
-      "bytes": 37040,
-      "sha256": "92a58b0f45a258473c62382bb3bf0d1c495c7e2f28d7756f4a3968b754a45a44"
+      "bytes": 36665,
+      "sha256": "45acfdb16af3072fef85bd8f431ca98a2a9f19f9fe634475465e9f5f632a2328"
     },
     {
       "path": "src/platform/common/port_menu_ui.c",
@@ -2287,9 +2277,19 @@
       "sha256": "b3c7e4ed415f01da2096f2a4f83cbf8d25f705e108e6a4a64e097d2a3b78e0f2"
     },
     {
+      "path": "src/zf_blocks.h",
+      "bytes": 2704,
+      "sha256": "5612fabc8f2bc5b8f60a17422779525e373179ce640cd1d7d92f9867009c3e2b"
+    },
+    {
+      "path": "src/zf_port_read.h",
+      "bytes": 8855,
+      "sha256": "b5e329869981e993e1c82edb66c99445ed26f9cfadcb451b3f217a3f42dcac35"
+    },
+    {
       "path": "src/zf_stream.c",
-      "bytes": 4619,
-      "sha256": "03108efcc54a7e196c7d3b32bf3c7f8028a9de7e9e92505f2f8dbeaf56a9b076"
+      "bytes": 5367,
+      "sha256": "bd6db0158d3e6038ed859ca080612af9550831bfa3eb51d06b1ea7eaf510da3f"
     },
     {
       "path": "targets/nikon-zr.json",
@@ -4048,8 +4048,8 @@
     },
     {
       "path": "tests/test_core_boot_read_chunk.py",
-      "bytes": 6286,
-      "sha256": "67da29ff1b971276764e263a25252a071eb67cd57e51e01a343658267317194b"
+      "bytes": 6466,
+      "sha256": "1fb7cae8ab065e6c8c1b45a1d995799c7e485ee3470ab15b58850b6d61c48bfc"
     },
     {
       "path": "tests/test_core_port.c",

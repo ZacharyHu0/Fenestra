@@ -42,20 +42,9 @@ static FxResult dir_close(void *c) {
 static uint32_t card_read_loop(int32_t fd, uint8_t *out, uint32_t target, uint32_t *bytes, uint32_t max_calls) {
     const FxPortBoardProfile *b = fx_port_board();
     if (!b || !b->card_read) return 1u;
-    FxZfStream stream;
     /* Header probes have no EOF allowance. Full packages have size+1 capacity. */
     uint32_t extent = target > FX_LOADER_PREFLIGHT_MAX ? target-1u : 0u;
-    fxi_zf_begin(&stream, (FxZfRead)b->card_read, b->card_read_max, extent);
-    uint32_t err = 0u;
-    for (uint32_t calls = 0u; *bytes < target;) {
-        if (++calls > max_calls) { err = 1u; break; }
-        uint32_t done = 0u, room = target - *bytes;
-        err = fxi_zf_read(&stream, fd, out + *bytes, room, &done);
-        if (err || done > room) { err = 1u; break; }
-        *bytes += done; if (!done) break;
-    }
-    fxi_zf_end(&stream);
-    return err;
+    return fxi_zf_read_all((FxZfRead)b->card_read, b->card_read_max, extent, fd, out, target, bytes, max_calls);
 }
 static FxResult module_read(void *context, const char *file, uint8_t *out, uint32_t capacity, uint32_t *bytes) {
     Directory *dir = context; const FxPortBoardProfile *b = fx_port_board(); *bytes = 0u;

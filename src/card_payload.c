@@ -216,9 +216,6 @@ static FxResult read_body(const FxCardBootIO *io,uint32_t minimum,uint32_t maxim
     return result;
 }
 
-#ifdef FX_UNIVERSAL_CORE
-#include "zf_port_read.h"
-#endif
 FxResult fx_card_boot_read(const FxCardBootIO *io,const char *path,uint32_t minimum,uint32_t maximum,
     uint32_t mount_timeout,uint32_t load_timeout,
     FxResult (*accept)(void *,const void *,uint32_t),void *context) {
@@ -240,12 +237,6 @@ FxResult fx_card_boot_read(const FxCardBootIO *io,const char *path,uint32_t mini
     if(elapsed(io,began)>=load_timeout)result=FX_TIMEOUT;
     else {
         buffer=io->allocate(io->context,buf_cap);
-#if defined(FX_UNIVERSAL_CORE)
-        if(buffer && io==zf_port_io && !memcmp(path,ZF_PORT_PATH,sizeof(ZF_PORT_PATH))){
-            zf_port_io=0;
-            result=zf_port_body(io,minimum,maximum,fd,began,load_timeout,&buffer,&buf_cap,&loaded);
-        }else
-#endif
         result=buffer?read_body(io,minimum,maximum,fd,began,load_timeout,&buffer,&buf_cap,&loaded):FX_BUDGET;
     }
     if(io->files.close(io->files.context,fd) && result==FX_OK)result=FX_CLOSE;

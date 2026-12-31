@@ -207,6 +207,7 @@ FxResult fx_core_port_resolve_iat(const FxCoreExport *exports, uint32_t export_c
 
 #if defined(FX_UNIVERSAL_CORE)
 #include "fenestra_boot_control.h"
+#include "zf_port_read.h"
 #include <stdatomic.h>
 
 /* Writable Core .data globals (unlocked by SL-04 PIE DDR). */
@@ -425,7 +426,6 @@ static FxResult publish(void *context, const void *data, uint32_t bytes) {
     return FX_OK;
 }
 
-extern FxResult fxi_zf_select_port(const FxCardPayloadBoot *,const char *);
 void fx_universal_core_start(const FxCardPayloadBoot *boot) {
     if (!boot) return;
     uintptr_t control_alias = FX_BOOT_ALIAS_ADDRESS;
@@ -485,9 +485,8 @@ void fx_universal_core_start(const FxCardPayloadBoot *boot) {
     CoreLoad load = {.boot = boot, .control_alias = control_alias, .read_start_tick = fx_load_ticks_now()};
     fx_core_port_abi_digest(load.core_abi);
     record_boot_status(control_alias, FX_BOOT_STAGE_PORT_READ, FX_OK);
-    FxResult result = fxi_zf_select_port(boot,path);
-    if(result == FX_OK) result = fx_card_boot_read(boot->io, path, sizeof(FxCorePort) + 8u, FX_CARD_READ_MAX,
-                                        25u, 5000u, publish, &load);
+    FxResult result = fxi_zf_boot_read(boot, path, sizeof(FxCorePort) + 8u, FX_CARD_READ_MAX,
+                                      25u, 5000u, publish, &load);
     if (result != FX_OK && atomic_load_explicit(
             (const _Atomic uint32_t *)(control_ro + 20u), memory_order_acquire)
             == FX_BOOT_STAGE_PORT_READ) {

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -24,6 +25,8 @@ class CoreCardReadChunkTests(unittest.TestCase):
     def test_zf_module_off_on_uses_live_card_limit(self) -> None:
         cc = shutil.which('gcc') or shutil.which('clang')
         if not cc:
+            if os.environ.get('FENESTRA_STRICT_TESTS') == '1' or os.environ.get('FENESTRA_REQUIRE_CLANG') == '1':
+                self.fail('native C compiler required')
             self.skipTest('native C compiler required')
         profile = json.loads((ROOT / 'targets/zf-c301.json').read_text(encoding='utf-8'))
         limit = int(profile['port']['CARD_READ_MAX'])
