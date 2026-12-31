@@ -49,8 +49,8 @@ The [Zf profile](targets/zf-c301.json) uses the shared Core and a 21,284-byte [t
 
 #### 2. 安装机身加载器（任选一种方式）
 
-- **ZFlashKit 图形界面**　选择 **Install → Choose File…**，打开解压目录中的 `zf-fenestra-c301-loader.zplugin`。核对机型、固件和检查结果，点击 **Start Install**，等待 **Plugin Installed**。
-- **[ZFlashCli](https://github.com/AnyZcam/ZFlashCli) 命令行**　先退出 ZFlashKit，避免占用同一串口。以下是 Windows PowerShell 示例。在解压目录打开终端，确保 `ZFlashCli.exe` 位于当前目录或把命令改为实际程序路径。把 `COM3` 换成相机的端口。**逐条执行**，首次 `history` 须显示 `state=empty`，`check` 成功后方可运行 `install`。任一步失败请停止。
+- **ZFlashKit 图形界面（人工操作推荐方案）**　选择 **Install → Choose File…**，打开解压目录中的 `zf-fenestra-c301-loader.zplugin`。核对机型、固件和检查结果，点击 **Start Install**，等待 **Plugin Installed**，这个过程相当迅速，1s左右即可完成。此后可随时进入服务模式后通过ZFlashKit的“卸载”按钮回到原厂固件状态。
+- **[ZFlashCli](https://github.com/AnyZcam/ZFlashCli) 命令行（Agent全自动流程推荐方案）**　先退出 ZFlashKit，避免占用同一串口。以下是 Windows PowerShell 示例。在解压目录打开终端，确保 `ZFlashCli.exe` 位于当前目录或把命令改为实际程序路径。把 `COM3` 换成相机的端口。**逐条执行**，首次 `history` 须显示 `state=empty`，`check` 成功后方可运行 `install`。任一步失败请停止。
 
 ```powershell
 .\ZFlashCli.exe --tty COM3 history
@@ -73,7 +73,7 @@ FENESTRA/
 └── zf-demo.wlm
 ```
 
-安全弹出卡，插入 Zf 的**全尺寸 SD 卡槽**（主卡，非 microSD），再装入电池。直接拨至 ON，**不要按服务模式组合键**。
+安全弹出卡，插入 Zf 的**全尺寸 SD 卡槽**（主卡，非 microSD），再装入电池。直接拨至 ON正常开机，**不要按服务模式组合键**。
 
 #### 4. 分别验证框架和演示模块
 
