@@ -4,6 +4,9 @@
 #include "fenestra_native_ui_callbacks.h"
 #include "fenestra_memory.h"
 #include "fenestra_port_card_shim.h"
+#ifdef FX_UNIVERSAL_CORE
+#include "fenestra_core_runtime.h"
+#endif
 
 static int32_t module_open_read(uintptr_t op,const char *p) {
     int32_t fd=((int32_t (*)(const char *,uint32_t,uint32_t))op)(p,0u,0u);
@@ -82,12 +85,20 @@ static FxResult read_module(void *ctx,const char *file,uint8_t *out,uint32_t cap
     if(!path(name,file) || !capacity || capacity>FX_NATIVE_MODULE_PACKAGE_LIMIT+1u)return FX_ARGUMENT;
     uintptr_t op=function(m,"camera.card.open"),rd=function(m,"camera.card.read"),cl=function(m,"camera.card.close");
     if(!op || !rd || !cl)return FX_CAPABILITY;
+    /* Re-enabling a parked module reads the entire package, unlike the
+     * header-only scan. Respect the same card limit as the boot loader. */
+    uint32_t limit=0u;
+#ifdef FX_UNIVERSAL_CORE
+    const FxPortServicesV4 *svc=fx_core_services();
+    if(svc && svc->board)limit=svc->board->card_read_max;
+#endif
     int32_t fd=module_open_read(op,name);
     FxCapacityClaim claim=fx_file_observe_open(m->file_observer,fd);if(fd<0)return FX_IO;
     uint32_t error=0,calls=0;
     while(*bytes<capacity) {
         if(++calls>FX_READ_CALL_LIMIT*64u){error=1u;break;}
         uint32_t done=0,room=capacity-*bytes;
+        if(limit && room>limit)room=limit;
         error=((uint32_t (*)(int32_t,void *,uint32_t,uint32_t *))rd)(fd,out+*bytes,room,&done);
         if(error || done>room){error=1u;break;}
         *bytes+=done;if(!done)break;

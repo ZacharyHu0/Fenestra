@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -18,6 +21,30 @@ import build_dist
 
 
 class CoreCardReadChunkTests(unittest.TestCase):
+    def test_zf_module_off_on_uses_live_card_limit(self) -> None:
+        cc = shutil.which('gcc') or shutil.which('clang')
+        if not cc:
+            self.skipTest('native C compiler required')
+        profile = json.loads((ROOT / 'targets/zf-c301.json').read_text(encoding='utf-8'))
+        limit = int(profile['port']['CARD_READ_MAX'])
+        self.assertEqual(limit, 511)
+        sources = ('module_manager module sha256 platform platform_bindings platform_ui_events '
+                   'platform_ui_snapshot platform_ui_store binding_store services slot_pool '
+                   'capacity accounting ui_document text_fit memory').split()
+        with tempfile.TemporaryDirectory(prefix='zf-toggle-', dir=default_tmp_root()) as td:
+            exe = Path(td) / 'toggle.exe'
+            subprocess.run([cc, '-std=c11', '-O1', '-Iinclude', 'tests/zf_module_toggle.c',
+                            *(f'src/{name}.c' for name in sources), '-o', str(exe)],
+                           cwd=ROOT, check=True, timeout=90)
+            # Uncapped transport, simulated Zf failure, normal LFN, SFN with short reads,
+            # and a damaged package which must never be renamed back to .wlm.
+            for case in [(0, 0, 0, 0), (0, 1, 0, 0), (limit, 1, 0, 0),
+                         (limit, 1, 1, 0), (limit, 1, 0, 1)]:
+                with self.subTest(case=case):
+                    r = subprocess.run([str(exe), 'modules/demo/zf-demo.wlm', profile['module_identity'],
+                                        *map(str, case)], cwd=ROOT, capture_output=True, text=True, timeout=15)
+                    self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
     def test_core_defines_include_boot_read_chunk_only_when_positive(self) -> None:
         base = bcf.core_defines()
         self.assertIn('FX_UNIVERSAL_CORE=1', base)

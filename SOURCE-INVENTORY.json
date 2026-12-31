@@ -1608,8 +1608,8 @@
     },
     {
       "path": "src/native_modules.c",
-      "bytes": 9554,
-      "sha256": "f6103843c9025af4b44f5648f67eaf1beef468fbe2c98dacc30a4c26a29d9da5"
+      "bytes": 9977,
+      "sha256": "da91d3b9be3deaa2a40e00dac37b6f9121b8801f5a5ab494857d78315928d435"
     },
     {
       "path": "src/native_nor.c",
@@ -4028,8 +4028,8 @@
     },
     {
       "path": "tests/test_core_boot_read_chunk.py",
-      "bytes": 4579,
-      "sha256": "168117deaf4327fd037dae4c620e99330c03fdf74179c1d08976c51dda9ba190"
+      "bytes": 6286,
+      "sha256": "67da29ff1b971276764e263a25252a071eb67cd57e51e01a343658267317194b"
     },
     {
       "path": "tests/test_core_port.c",
@@ -4490,6 +4490,11 @@
       "path": "tests/test_zr_obs_unicorn.py",
       "bytes": 15024,
       "sha256": "ebe9d1c76de737979a46b6ea06be8cb4c82ea387349cea3619da6acbd27e7c2b"
+    },
+    {
+      "path": "tests/zf_module_toggle.c",
+      "bytes": 5412,
+      "sha256": "3da5ed6864e232c2463000470796acab17dc6d391b399e22b79a4b84e962e0a8"
     },
     {
       "path": "verify_source.py",
