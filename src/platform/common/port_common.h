@@ -1,5 +1,6 @@
 #ifndef FENESTRA_PORT_COMMON_H
 #define FENESTRA_PORT_COMMON_H
+#include "fenestra_zf_stream.h"
 #include "fenestra.h"
 #include "fenestra_simd.h"
 #include "fenestra_file_card.h"
@@ -70,6 +71,9 @@ FxResult fx_port_task_delay_ticks(uint32_t ticks);
 typedef struct {
     uint32_t magic,uncertain,native_error;
     int32_t fd;
+#ifdef FX_ZF_STREAM_ENABLED
+    FxZfStream *stream;
+#endif
 } FxPortCardScope;
 FxResult fx_port_card_files(FxTextFiles *,FxPortCardScope *);
 

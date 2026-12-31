@@ -258,8 +258,8 @@
     },
     {
       "path": "host/core_sources.py",
-      "bytes": 4891,
-      "sha256": "2b22f08b4eb5d8320229fd8e99cd25ac1588785e7c4b0137d202893ee5c9154b"
+      "bytes": 4937,
+      "sha256": "82fd303ed09be63d9151644b2acc4e67163c2a46e8c189f33502d4f8e6cc15f7"
     },
     {
       "path": "host/debug_terminal.py",
@@ -1267,6 +1267,21 @@
       "sha256": "31d528355f034a0fd9697c6c3630f8cb363db1dd92762dd88adfc1a951a7e1d8"
     },
     {
+      "path": "include/fenestra_zf_stream.h",
+      "bytes": 1242,
+      "sha256": "d716d3cc8ae06031d83d66d66f72594bd86907f570f291391ddf28c833e04470"
+    },
+    {
+      "path": "include/zf_blocks.h",
+      "bytes": 2704,
+      "sha256": "5612fabc8f2bc5b8f60a17422779525e373179ce640cd1d7d92f9867009c3e2b"
+    },
+    {
+      "path": "include/zf_port_read.h",
+      "bytes": 3714,
+      "sha256": "e55be8f69907f6948fc4c362eef1bbed6a7a3a1aec9e435ccfb033b9b48da9cc"
+    },
+    {
       "path": "linux/fenestra_agent.c",
       "bytes": 20965,
       "sha256": "c367f237362174802ff02f2da95802ac3cff2c3457accff0ca0ef594c2c271c8"
@@ -1358,8 +1373,8 @@
     },
     {
       "path": "src/card_payload.c",
-      "bytes": 11097,
-      "sha256": "dcb107551b1c15865bb9ead9b680f3cdb1480ae97b5ff4dc1ea40d2f537a036e"
+      "bytes": 11422,
+      "sha256": "b97c2ba45f3e88c9cd6ecca2d3a7d85bed55a9b368043efd623dc2f83f5a623b"
     },
     {
       "path": "src/card_port_install.c",
@@ -1378,8 +1393,8 @@
     },
     {
       "path": "src/core_port.c",
-      "bytes": 24573,
-      "sha256": "efd26c2c46bd774e98747e13e7adc09af7d6ae514af92e444bdb8ed9e3e0725c"
+      "bytes": 24713,
+      "sha256": "f79e8f8e24ede3fff1adfe9a1b5a3d87e6fc63e9c396191088143629e7bd1343"
     },
     {
       "path": "src/core_port_profiles.h",
@@ -1608,8 +1623,8 @@
     },
     {
       "path": "src/native_modules.c",
-      "bytes": 9977,
-      "sha256": "da91d3b9be3deaa2a40e00dac37b6f9121b8801f5a5ab494857d78315928d435"
+      "bytes": 10074,
+      "sha256": "a2ec69509293f7033fb99a95af1065439650f01483d1e6dd555206de675b12d8"
     },
     {
       "path": "src/native_nor.c",
@@ -1768,8 +1783,8 @@
     },
     {
       "path": "src/nor_redirect_file.c",
-      "bytes": 25803,
-      "sha256": "7cc701fea181ec35debc4643622c2aed856944ac9d8ba900d03bf0c26a15553b"
+      "bytes": 25828,
+      "sha256": "7bb87770c73b28b298ff42a5b636523f48e2b6e67e2ddf345c927320732312b2"
     },
     {
       "path": "src/nor_redirect_shadow.c",
@@ -1843,8 +1858,8 @@
     },
     {
       "path": "src/platform/common/port_card.c",
-      "bytes": 2525,
-      "sha256": "acc87785e8d91f951bbf70dfc8dc9e51b1dfbcae518ce6a79b90e0d73b10fb12"
+      "bytes": 2653,
+      "sha256": "b35ad426f60f395d8667ecf25532ca6ccb9108dac9c3e82452550b8486bd5cb7"
     },
     {
       "path": "src/platform/common/port_card_gates.inc",
@@ -1853,8 +1868,8 @@
     },
     {
       "path": "src/platform/common/port_common.h",
-      "bytes": 5358,
-      "sha256": "67f8e294d65ff4d87f2e497657f54bed11aa4c18f711cf29f5780d6cb3be7601"
+      "bytes": 5449,
+      "sha256": "ad8392dd566f8a9893773546a2d1feec86b887f3150487910276e6f58cda4de8"
     },
     {
       "path": "src/platform/common/port_exec_context.c",
@@ -1878,8 +1893,8 @@
     },
     {
       "path": "src/platform/common/port_loader.c",
-      "bytes": 36696,
-      "sha256": "c16e9332e8c5bfd60189bc61dd52dc94b95532a43900afd7a303c015a62b3c24"
+      "bytes": 37040,
+      "sha256": "92a58b0f45a258473c62382bb3bf0d1c495c7e2f28d7756f4a3968b754a45a44"
     },
     {
       "path": "src/platform/common/port_menu_ui.c",
@@ -1893,8 +1908,8 @@
     },
     {
       "path": "src/platform/common/port_module_stage.c",
-      "bytes": 5656,
-      "sha256": "1de4a5b59a21d2116e93b76455173d7c0fa4df8029c4151d857090e47372e6e2"
+      "bytes": 6076,
+      "sha256": "c19a373638869ac76fa7947ab14773c0ad69a2fd6a38f8551979a94a1478a08e"
     },
     {
       "path": "src/platform/common/port_module_ui.c",
@@ -2270,6 +2285,11 @@
       "path": "src/worker_wait.c",
       "bytes": 7485,
       "sha256": "b3c7e4ed415f01da2096f2a4f83cbf8d25f705e108e6a4a64e097d2a3b78e0f2"
+    },
+    {
+      "path": "src/zf_stream.c",
+      "bytes": 4619,
+      "sha256": "03108efcc54a7e196c7d3b32bf3c7f8028a9de7e9e92505f2f8dbeaf56a9b076"
     },
     {
       "path": "targets/nikon-zr.json",

@@ -66,7 +66,20 @@ FxResult fx_port_module_stage(FxPortModuleStage *s,const char *native_path,const
     s->attempted=1u;FxTextFiles files;
     memcpy(s->module_path,logical,sizeof(logical));memcpy(s->digest,pin,sizeof(pin));
     FxResult r=fx_port_card_files(&files,&s->native);
-    if(r==FX_OK)r=fx_file_card_load_observed(&s->file,&files,native,s->module_path,file_buffer,file_capacity,bytes,s->file_observer);
+    if(r==FX_OK){
+#ifdef FX_ZF_STREAM_ENABLED
+        FxZfStream stream;
+        const FxPortBoardProfile *board=fx_port_board();
+        if(!board || !board->card_read)return s->result=FX_CAPABILITY;
+        fxi_zf_begin(&stream,(FxZfRead)board->card_read,board->card_read_max,bytes);
+        s->native.stream=&stream;
+#endif
+        r=fx_file_card_load_observed(&s->file,&files,native,s->module_path,file_buffer,file_capacity,bytes,s->file_observer);
+#ifdef FX_ZF_STREAM_ENABLED
+        s->native.stream=NULL;
+        fxi_zf_end(&stream);
+#endif
+    }
     if(r==FX_OK)return stage_run_loader(s,bytes,pinned,capabilities,package,package_capacity,image,image_capacity,now);
     s->result=r;return r;
 }

@@ -1,3 +1,4 @@
+#include "fenestra_zf_stream.h"
 #include "fenestra_native_modules.h"
 #include "internal/platform_ui_internal.h"
 #include "fenestra_native_namespace.h"
@@ -94,15 +95,17 @@ static FxResult read_module(void *ctx,const char *file,uint8_t *out,uint32_t cap
 #endif
     int32_t fd=module_open_read(op,name);
     FxCapacityClaim claim=fx_file_observe_open(m->file_observer,fd);if(fd<0)return FX_IO;
+    FxZfStream stream;
+    fxi_zf_begin(&stream,(FxZfRead)rd,limit,capacity>FX_MODULE_HEADER_MAX ? capacity-1u : 0u);
     uint32_t error=0,calls=0;
     while(*bytes<capacity) {
         if(++calls>FX_READ_CALL_LIMIT*64u){error=1u;break;}
         uint32_t done=0,room=capacity-*bytes;
-        if(limit && room>limit)room=limit;
-        error=((uint32_t (*)(int32_t,void *,uint32_t,uint32_t *))rd)(fd,out+*bytes,room,&done);
+        error=fxi_zf_read(&stream,fd,out+*bytes,room,&done);
         if(error || done>room){error=1u;break;}
         *bytes+=done;if(!done)break;
     }
+    fxi_zf_end(&stream);
     uint32_t closed=((uint32_t (*)(int32_t))cl)(fd);
     fx_file_observe_close(m->file_observer,&claim,closed);
     if(closed)m->poisoned=1u;

@@ -29,6 +29,7 @@ _CORE_PORT_RUNTIME_SOURCES = (
 
 # Card-boot-only Core modules (compiled into universal BOOT.BIN, excluded from standalone NOR monoliths).
 CORE_CARD_ONLY_SOURCES = (
+    'src/zf_stream.c',
     'src/nvm_virtual.c',
     'src/nvm_virtual_codec.c',
     'src/overlay.c',
@@ -71,6 +72,7 @@ CORE_SHARED_SOURCES = (
         slot_pool.c startup.c startup_files.c startup_service.c stream.c tasks.c text_fit.c
         text_page.c text_regions.c transfers.c ui_dispatch.c ui_document.c worker_wait.c
     '''.split()),
+    'src/zf_stream.c',
     *_CORE_PORT_RUNTIME_SOURCES,
     'src/platform/common/port_safe_format_glue.c',
     'src/platform/common/port_nvm_guard_glue.c',

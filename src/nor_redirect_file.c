@@ -1,3 +1,4 @@
+#include "fenestra_zf_stream.h"
 #include "internal/nor_redirect_internal.h"
 #include "fenestra_capacity.h"
 #include "fenestra_port_card_shim.h"
@@ -17,13 +18,13 @@ typedef struct {
     uint64_t manifest_off, payload_lo, payload_hi;
 } NorFilePlan;
 
-static FxResult card_read_exact(uint32_t (*read_fn)(int32_t, void *, uint32_t, uint32_t *), int32_t fd,
+static FxResult card_read_exact(FxZfStream *stream, int32_t fd,
     uint8_t *dst, uint32_t bytes, FxSha256 *whole, FxSha256 *body) {
     uint32_t done = 0u, calls = 0u;
     while (done < bytes) {
         uint32_t got = 0u, room = bytes - done;
         if (++calls > FX_READ_CALL_LIMIT * 64u) return FX_IO;
-        uint32_t err = read_fn(fd, dst + done, room, &got);
+        uint32_t err = fxi_zf_read(stream,fd, dst + done, room, &got);
         if (err || !got || got > room) return err ? FX_IO : FX_BOUNDS;
         if (whole) fx_sha256_update(whole, dst + done, got);
         if (body) fx_sha256_update(body, dst + done, got);
@@ -32,14 +33,14 @@ static FxResult card_read_exact(uint32_t (*read_fn)(int32_t, void *, uint32_t, u
     return FX_OK;
 }
 
-static FxResult card_skip_hash(uint32_t (*read_fn)(int32_t, void *, uint32_t, uint32_t *), int32_t fd,
+static FxResult card_skip_hash(FxZfStream *stream, int32_t fd,
     uint64_t bytes, uint8_t scratch[FXI_NOR_SCRATCH_BYTES], FxSha256 *whole, FxSha256 *body) {
     if (bytes > FX_NOR_REDIRECT_BUDGET) return FX_BOUNDS;
     uint32_t chunks = 0u;
     while (bytes) {
         if (++chunks > (uint32_t)(FX_NOR_REDIRECT_BUDGET / FXI_NOR_SCRATCH_BYTES) + 1u) return FX_IO;
         uint32_t step = bytes > FXI_NOR_SCRATCH_BYTES ? FXI_NOR_SCRATCH_BYTES : (uint32_t)bytes;
-        FxResult r = card_read_exact(read_fn, fd, scratch, step, whole, body);
+        FxResult r = card_read_exact(stream, fd, scratch, step, whole, body);
         if (r != FX_OK) return r;
         bytes -= step;
     }
@@ -107,12 +108,12 @@ static FxResult parse_nor_header(const FxNorFileHeader *hdr, const uint8_t ident
 
 static FxResult scan_multi_targets(FxNorRedirectRegistry *registry,
     void *(*alloc_fn)(uint32_t, uint32_t), void (*free_fn)(void *),
-    uint32_t (*read_fn)(int32_t, void *, uint32_t, uint32_t *), int32_t fd,
+    FxZfStream *stream, int32_t fd,
     const FxNorFileHeader *hdr, const uint8_t identity[32], uint64_t *file_pos,
     FxSha256 *whole, FxSha256 *body, NorFilePlan *plan) {
     FxNorTargetEntry *targets = fxi_nor_alloc_budget(registry, alloc_fn, free_fn, plan->targets_bytes);
     if (!targets) return FX_BUDGET;
-    FxResult result = card_read_exact(read_fn, fd, (uint8_t *)targets, plan->targets_bytes, whole, body);
+    FxResult result = card_read_exact(stream, fd, (uint8_t *)targets, plan->targets_bytes, whole, body);
     *file_pos += plan->targets_bytes;
     if (result == FX_OK) {
         uint64_t tcursor = *file_pos;
@@ -196,7 +197,7 @@ static FxResult validate_nor_manifest(const FxNorRedirectPort *port, const FxNor
 
 static FxResult stream_nor_spans(FxNorRedirectRegistry *registry, const FxNorRedirectPort *port,
     FxPlatformOwner *owner, void *(*alloc_fn)(uint32_t, uint32_t), void (*free_fn)(void *),
-    uint32_t (*read_fn)(int32_t, void *, uint32_t, uint32_t *), int32_t fd,
+    FxZfStream *stream, int32_t fd,
     const FxNorManifestEntry *manifest, uint32_t active_entries, uint64_t *file_pos,
     uint8_t scratch[FXI_NOR_SCRATCH_BYTES], FxSha256 *whole, FxSha256 *body,
     FxNorGlobalSpan **local_head, uint32_t *local_count) {
@@ -204,7 +205,7 @@ static FxResult stream_nor_spans(FxNorRedirectRegistry *registry, const FxNorRed
     for (uint32_t i = 0u; i < active_entries; ++i) {
         const FxNorManifestEntry *e = &manifest[i];
         if (e->payload_offset > *file_pos) {
-            FxResult sr = card_skip_hash(read_fn, fd, e->payload_offset - *file_pos, scratch, whole, body);
+            FxResult sr = card_skip_hash(stream, fd, e->payload_offset - *file_pos, scratch, whole, body);
             if (sr != FX_OK) return sr;
             *file_pos = e->payload_offset;
         }
@@ -221,7 +222,7 @@ static FxResult stream_nor_spans(FxNorRedirectRegistry *registry, const FxNorRed
         }
         sp->retired.free_fn = free_fn;
         sp->retired.alloc_bytes = (uint32_t)sizeof(*sp) + e->bytes;
-        FxResult r = card_read_exact(read_fn, fd, sp->data, e->bytes, whole, body);
+        FxResult r = card_read_exact(stream, fd, sp->data, e->bytes, whole, body);
         if (r == FX_OK)
             r = fxi_nor_clean_buffer_all(owner->platform->io.cache, owner->platform->io.context, sp->data, e->bytes);
         if (r != FX_OK) {
@@ -264,13 +265,13 @@ static FxResult verify_manifest_originals(FxNorRedirectRegistry *registry, const
 
 static FxResult load_nor_matched_body(FxNorRedirectRegistry *registry, const FxNorRedirectPort *port,
     FxPlatformOwner *owner, void *(*alloc_fn)(uint32_t, uint32_t), void (*free_fn)(void *),
-    uint32_t (*read_fn)(int32_t, void *, uint32_t, uint32_t *), int32_t fd,
+    FxZfStream *stream, int32_t fd,
     const FxNorFileHeader *hdr, const NorFilePlan *plan, uint64_t *file_pos,
     uint8_t scratch[FXI_NOR_SCRATCH_BYTES], FxSha256 *whole_ptr, FxSha256 *body_hash,
     FxNorManifestEntry **manifest_out, FxNorGlobalSpan **local_head, uint32_t *local_count) {
     FxResult result = FX_OK;
     if (plan->manifest_off > *file_pos) {
-        result = card_skip_hash(read_fn, fd, plan->manifest_off - *file_pos, scratch, whole_ptr, body_hash);
+        result = card_skip_hash(stream, fd, plan->manifest_off - *file_pos, scratch, whole_ptr, body_hash);
         *file_pos = plan->manifest_off;
     }
     if (result == FX_OK) {
@@ -278,12 +279,12 @@ static FxResult load_nor_matched_body(FxNorRedirectRegistry *registry, const FxN
         if (!*manifest_out) result = FX_BUDGET;
     }
     if (result == FX_OK) {
-        result = card_read_exact(read_fn, fd, (uint8_t *)*manifest_out, plan->manifest_bytes, whole_ptr, body_hash);
+        result = card_read_exact(stream, fd, (uint8_t *)*manifest_out, plan->manifest_bytes, whole_ptr, body_hash);
         *file_pos += plan->manifest_bytes;
     }
     if (result == FX_OK) result = validate_nor_manifest(port, hdr, *manifest_out, plan);
     if (result == FX_OK)
-        result = stream_nor_spans(registry, port, owner, alloc_fn, free_fn, read_fn, fd, *manifest_out,
+        result = stream_nor_spans(registry, port, owner, alloc_fn, free_fn, stream, fd, *manifest_out,
                                   plan->active_entries, file_pos, scratch, whole_ptr, body_hash,
                                   local_head, local_count);
     return result;
@@ -291,18 +292,19 @@ static FxResult load_nor_matched_body(FxNorRedirectRegistry *registry, const FxN
 
 static FxResult load_nor_finish_and_verify(FxNorRedirectRegistry *registry, const FxNorRedirectPort *port,
     void *(*alloc_fn)(uint32_t, uint32_t), void (*free_fn)(void *),
-    uint32_t (*read_fn)(int32_t, void *, uint32_t, uint32_t *), uint32_t (*close_fn)(int32_t),
+    FxZfStream *stream, uint32_t (*close_fn)(int32_t),
     int32_t fd, FxCapacityClaim *file_claim, const FxNorDeclEntry *decl, const FxNorFileHeader *hdr,
     const NorFilePlan *plan, uint64_t file_pos, uint8_t scratch[FXI_NOR_SCRATCH_BYTES],
     FxSha256 *whole_ptr, FxSha256 *body_hash, FxNorManifestEntry *manifest, FxResult result) {
     if (result == FX_OK && file_pos < hdr->file_bytes)
-        result = card_skip_hash(read_fn, fd, hdr->file_bytes - file_pos, scratch, whole_ptr, body_hash);
+        result = card_skip_hash(stream, fd, hdr->file_bytes - file_pos, scratch, whole_ptr, body_hash);
     if (result == FX_OK) {
         uint8_t extra = 0u; uint32_t got = 0u;
-        uint32_t err = read_fn(fd, &extra, 1u, &got);
+        uint32_t err = fxi_zf_read(stream,fd, &extra, 1u, &got);
         if (err) result = FX_IO;
         else if (got) result = FX_BOUNDS;
     }
+    fxi_zf_end(stream);
     uint32_t closed = close_fn(fd);
     fx_capacity_release(file_claim, closed);
     if (closed) result = FX_CLOSE;
@@ -336,6 +338,9 @@ static FxResult load_external_nor(FxNorRedirectRegistry *registry, const FxNorRe
         return (decl->flags & FX_NOR_DECL_OPTIONAL) ? FX_OK : FX_EMPTY;
     if (fd < 0) return FX_IO;
 
+    FxZfStream reader;
+    FxZfStream *stream = &reader;
+    fxi_zf_begin(stream, read_fn, 0u, 0u);
     FxSha256 whole_hash, body_hash;
     FxSha256 *whole_ptr = (decl->flags & FX_NOR_DECL_HAS_SHA256) ? &whole_hash : NULL;
     if (whole_ptr) fx_sha256_init(whole_ptr);
@@ -349,19 +354,20 @@ static FxResult load_external_nor(FxNorRedirectRegistry *registry, const FxNorRe
     uint8_t scratch[FXI_NOR_SCRATCH_BYTES];
     uint64_t file_pos = FX_NOR_FILE_HEADER_BYTES;
 
-    FxResult result = card_read_exact(read_fn, fd, (uint8_t *)&hdr, (uint32_t)sizeof(hdr), whole_ptr, NULL);
+    FxResult result = card_read_exact(stream, fd, (uint8_t *)&hdr, (uint32_t)sizeof(hdr), whole_ptr, NULL);
     if (result == FX_OK) result = parse_nor_header(&hdr, owner->platform->identity, &plan);
+    if (result == FX_OK && hdr.file_bytes <= UINT32_MAX) stream->extent = (uint32_t)hdr.file_bytes;
     if (result == FX_OK && hdr.header_bytes > FX_NOR_FILE_HEADER_BYTES) {
-        result = card_skip_hash(read_fn, fd, hdr.header_bytes - FX_NOR_FILE_HEADER_BYTES, scratch, whole_ptr, &body_hash);
+        result = card_skip_hash(stream, fd, hdr.header_bytes - FX_NOR_FILE_HEADER_BYTES, scratch, whole_ptr, &body_hash);
         file_pos = hdr.header_bytes;
     }
     if (result == FX_OK && plan.is_multi)
-        result = scan_multi_targets(registry, alloc_fn, free_fn, read_fn, fd, &hdr,
+        result = scan_multi_targets(registry, alloc_fn, free_fn, stream, fd, &hdr,
                                     owner->platform->identity, &file_pos, whole_ptr, &body_hash, &plan);
     if (result == FX_OK && plan.target_matched)
-        result = load_nor_matched_body(registry, port, owner, alloc_fn, free_fn, read_fn, fd, &hdr, &plan,
+        result = load_nor_matched_body(registry, port, owner, alloc_fn, free_fn, stream, fd, &hdr, &plan,
                                        &file_pos, scratch, whole_ptr, &body_hash, &manifest, &local_head, &local_count);
-    result = load_nor_finish_and_verify(registry, port, alloc_fn, free_fn, read_fn, close_fn, fd, &file_claim,
+    result = load_nor_finish_and_verify(registry, port, alloc_fn, free_fn, stream, close_fn, fd, &file_claim,
                                         decl, &hdr, &plan, file_pos, scratch, whole_ptr, &body_hash, manifest, result);
     if (manifest) fxi_nor_free_budget(registry, free_fn, manifest, plan.manifest_bytes);
     if (result == FX_OK && !plan.target_matched) {
