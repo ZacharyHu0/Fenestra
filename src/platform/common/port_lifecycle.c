@@ -283,10 +283,39 @@ static int loader_boot_orchestrate(FxPortState *s, FxStartupService *startup, in
     return 1;
 }
 
+enum { FX_NVM_PARK_DRAIN_MS = 3000u, FX_NVM_PARK_DRAIN_MAX = 2048u, FX_NVM_PARK_DRAIN_TICKS = 10u }; static uint32_t nvm_park_drain_ep;
+
+/* Zf parks the loader as soon as shutdown completes, but stock writes settings
+ * blocks after that point. Drain late writes for a bounded window while the
+ * shutdown epoch is active; cancel, card unmount, or a hard error stops at once.
+ * The 3 s window is based on the 0.3-0.5 s emulator observation (unverified HW). */
+static void loader_park_drain_nvm(FxStartupService *startup, uint32_t ep) {
+#if defined(FX_UNIVERSAL_CORE) || defined(FX_CARD_PORT_INPUTS)
+    const FxPortServicesV4 *svc = fx_core_services();
+    FxPortState *s = fx_port_state();
+    if (!s || !svc || !svc->nvm || atomic_load_explicit(&s->nvm_guard_latched, memory_order_acquire) != 1u) return;
+    uint64_t hz = fx_load_frq_hz(), start = fx_load_ticks_now();
+    uint64_t span = hz >= 1000u ? (hz / 1000u) * FX_NVM_PARK_DRAIN_MS : 0u;
+    for (uint32_t polls = 0u; polls < FX_NVM_PARK_DRAIN_MAX; ++polls) {
+        if (!fx_sd_same_active(&startup->shutdown_epoch, ep) || !fx_card_port_card_mounted()) return;
+        int rc = fx_card_port_nvm_poll(0u, 1);
+        if (rc != FX_OK && rc != FX_BUSY) return;
+        uint64_t now = fx_load_ticks_now();
+        if (span && (now < start || now - start >= span)) return;
+        (void)fx_port_task_delay_ticks(FX_NVM_PARK_DRAIN_TICKS);
+    }
+#endif
+    (void)startup; (void)ep;
+}
+
 static int loader_park_if_stopped(FxStartupService *startup, FxWorkerWait *lw, uint64_t ticket) {
     if (!fx_port_has_option(FX_BOARD_PARK_ON_STOP)) return 0;
     uint32_t ep = atomic_load_explicit(&startup->shutdown_epoch, memory_order_acquire);
     if (!fx_sd_is_active_word(ep) || !fx_startup_service_shutdown_completed(startup, ep)) return 0;
+    if (nvm_park_drain_ep != ep) {
+        nvm_park_drain_ep = ep; loader_park_drain_nvm(startup, ep);
+        if (!fx_sd_same_active(&startup->shutdown_epoch, ep)) return 0;
+    }
     /* Ticket predates the epoch read. A concurrent cancel either changes it
      * before the final check or leaves the RTOS event set. */
     uint32_t expired = 0u;
