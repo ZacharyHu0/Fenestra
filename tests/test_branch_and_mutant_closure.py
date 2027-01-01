@@ -1973,6 +1973,7 @@ static uint32_t g_fail_nonprim_attr = 0u;
 static uint32_t g_mount_status = 0u;
 
 /* Exposed globals observed/driven by Unicorn hooks (clean/ic/daif/alias mirror) */
+volatile uintptr_t drv_direct_pte_addr = 0u;
 volatile uint32_t drv_abort_on_ic_seq = 0u;
 volatile uint32_t drv_ic_count = 0u;
 volatile uint32_t drv_dc_install_count = 0u;
@@ -2172,6 +2173,9 @@ uint32_t drv_run_cpi_suite(uint32_t *out_swapped_ok) {
     /* Seed route preimages at 0x50100010 (primitive page) and 0x50102020 (non-primitive page) */
     *(volatile uint32_t *)(uintptr_t)0x50100010ULL = 0xD503201Fu;
     *(volatile uint32_t *)(uintptr_t)0x50102020ULL = 0xAA0003E0u;
+    /* FX_BOOT_CTX_PROTECT stub on the primitive page: mov w0, #0; ret */
+    *(volatile uint32_t *)(uintptr_t)0x50100ABCULL = 0x52800000u;
+    *(volatile uint32_t *)(uintptr_t)0x50100AC0ULL = 0xD65F03C0u;
 
     FxCardPayloadBoot boot;
     memset(&boot, 0, sizeof(boot));
@@ -2230,8 +2234,8 @@ uint32_t drv_run_cpi_suite(uint32_t *out_swapped_ok) {
      *    AND xip_swap_mmu_page MUST swap BOTH pte_r0 and pte_r1 with poisoned stack (2 BBM tlbi executions)! */
     drv_dc_install_count = 0u;
     drv_ic_count = 0u;
-    /* ic #1: inside op_ensure_ddr_copy(0x50102000), ic #2: right after route branch writes in inst_commit_phase! */
-    drv_abort_on_ic_seq = 2u;
+    /* ic #1: right after route branch writes in inst_commit_phase (xip_swap syncs are excluded from this hook). */
+    drv_abort_on_ic_seq = 1u;
     poison_call_stack();
     FxResult r_ab = fx_card_port_install(&boot);
     drv_abort_on_ic_seq = 0u;
@@ -2276,6 +2280,40 @@ uint32_t drv_run_cpi_suite(uint32_t *out_swapped_ok) {
     *pte_r3 |= (1ULL << 7);
     if (fx_card_port_install(&boot) != FX_OK) return 73u;
     if ((r1_split_l3[0x110] & FX_MMU_PA_MASK) < FX_BOOT_DDR_MIN) return 74u;
+
+    /* 8. Direct OA-only publication vs BBM fallback (isolated single-root swap). */
+    {
+        extern FxResult fxi_card_port_xip_swap_mmu_page_spec(const FxPortInstallSpec *spec, uintptr_t page);
+        memset(g_mmu_pool, 0, sizeof(g_mmu_pool));
+        g_next_tbl = 1u;
+        uint64_t *root = g_mmu_pool[0];
+        memset(mmu, 0, sizeof(*mmu));
+        mmu->root = (uintptr_t)root;
+        mmu->physical_root = (uint64_t)(uintptr_t)root;
+        mmu->pool = (uintptr_t)g_mmu_pool;
+        mmu->physical_pool = (uint64_t)(uintptr_t)g_mmu_pool;
+        mmu->pages = 48u;
+        mmu->private_roots = 0u;
+
+        const uint64_t ddr_rw = (1ULL << 10) | 0x300ULL;
+        const uint64_t ddr_rx = (1ULL << 54);
+        /* 8a. Identical non-PA bits on source and destination leaves -> OA-only publish (1 TLBI). */
+        uint64_t *same_pte = map_4k(root, 0x50120000ULL, 0x50120000ULL, ddr_rw | (1ULL << 7));
+        (void)map_4k(root, 0x52700000ULL, 0x52700000ULL, ddr_rw);
+        g_heap_cur = 0x52700000ULL;
+        drv_direct_pte_addr = (uintptr_t)same_pte;
+        FxResult direct_rc = fxi_card_port_xip_swap_mmu_page_spec(&g_install_spec, 0x50120000ULL);
+        drv_direct_pte_addr = 0u;
+        if (direct_rc != FX_OK) return 80u;
+        if ((*same_pte & FX_MMU_PA_MASK) != 0x52700000ULL) return 81u;
+        if ((*same_pte & (1ULL << 7)) == 0u) return 82u;
+        /* 8b. Distinct shareability bits -> BBM fallback (2 TLBIs). */
+        uint64_t *diff_pte = map_4k(root, 0x50121000ULL, 0x50121000ULL, ddr_rx | (1ULL << 10) | (1ULL << 7));
+        (void)map_4k(root, 0x52701000ULL, 0x52701000ULL, ddr_rw);
+        g_heap_cur = 0x52701000ULL;
+        if (fxi_card_port_xip_swap_mmu_page_spec(&g_install_spec, 0x50121000ULL) != FX_OK) return 83u;
+        if ((*diff_pte & FX_MMU_PA_MASK) != 0x52701000ULL) return 84u;
+    }
 
     *out_swapped_ok = 1u;
     return 0u;
@@ -2385,6 +2423,20 @@ uint32_t drv_run_cpi_suite(uint32_t *out_swapped_ok) {
                     return 1
                 return e3 & 0x0000FFFFFFFFF000
 
+            # Observe direct-OA PTE publication: the direct path must never write 0 to the PTE.
+            direct_addr_va = syms['drv_direct_pte_addr']
+            pool_va = syms['g_mmu_pool']
+            direct_zero_writes = [0]
+            direct_new_writes = [0]
+            def _on_pte_write(u, access, addr, size, value, ud):
+                p = struct.unpack('<Q', u.mem_read(direct_addr_va, 8))[0]
+                if p and addr == p and size == 8:
+                    if (value & 0xFFFFFFFFFFFFFFFF) == 0:
+                        direct_zero_writes[0] += 1
+                    else:
+                        direct_new_writes[0] += 1
+            uc.hook_add(uc_mod.UC_HOOK_MEM_WRITE, _on_pte_write, begin=pool_va, end=pool_va + 48 * 4096 - 1)
+
             # Mirror alias page writes to underlying target VA just like hardware VA aliasing!
             alias_targets_va = syms['drv_alias_targets']
             def _on_alias_write(u, access, addr, size, value, ud):
@@ -2401,8 +2453,9 @@ uint32_t drv_run_cpi_suite(uint32_t *out_swapped_ok) {
 
             # Hook `at s1e1r`/`at s1e1w`, `tlbi vmalle1is`, `ic ialluis`, `dc cvau`, and `msr daifset, #3`
             tlbi_count = [0]
-            xip_lo = syms['fxi_card_port_xip_swap_mmu_page_spec']
-            xip_hi = xip_lo + max(sym_sizes.get('fxi_card_port_xip_swap_mmu_page_spec', 0x400), 0x100)
+            xip_syms = [n for n in syms if n.startswith(('fxi_card_port_xip_', 'xip_'))]
+            xip_lo = min(syms[n] for n in xip_syms)
+            xip_hi = max(syms[n] + max(sym_sizes.get(n, 16), 16) for n in xip_syms)
             abort_seq_va = syms['drv_abort_on_ic_seq']
             ic_cnt_va = syms['drv_ic_count']
             dc_cnt_va = syms['drv_dc_install_count']
@@ -2467,8 +2520,12 @@ uint32_t drv_run_cpi_suite(uint32_t *out_swapped_ok) {
             swapped_ok = struct.unpack('<I', uc.mem_read(out_flag_va, 4))[0]
             self.assertEqual(rc, 0, f'drv_run_cpi_suite failed at step {rc}')
             self.assertEqual(swapped_ok, 1)
-            # 2 (step 5 swap) + 4 (step 7a BBM L2 split+swap) + 4 (step 7b BBM split+rollback) + 4 (step 7c BBM split+swap) = 14
-            self.assertEqual(tlbi_count[0], 14, f'expected 14 BBM tlbi vmalle1is executions, got {tlbi_count[0]}')
+            # 4 (step 5: primitive BBM swap + non-primitive BBM swap) + 4 (step 7a split+swap) +
+            # 4 (step 7b split+rollback) + 4 (step 7c split+swap) + 1 (step 8a OA-only direct) +
+            # 2 (step 8b BBM fallback) = 19
+            self.assertEqual(tlbi_count[0], 19, f'expected 19 tlbi vmalle1is executions, got {tlbi_count[0]}')
+            self.assertEqual(direct_zero_writes[0], 0, 'direct-OA swap must not clear the PTE to zero')
+            self.assertEqual(direct_new_writes[0], 1, 'direct-OA swap must publish one new PTE')
 
     def test_06_port_common_el1_unicorn_branches(self) -> None:
         clang = _find_llvm_tool('clang')

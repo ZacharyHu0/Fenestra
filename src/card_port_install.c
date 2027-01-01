@@ -16,6 +16,7 @@ enum { INST_MOUNT_PENDING = 0, INST_MOUNT_READY = 1, INST_MOUNT_FAILED = 2 };
 #include "native_translation_impl.h"
 
 extern FxResult fxi_card_port_xip_swap_mmu_page_spec(const FxPortInstallSpec *spec, uintptr_t page);
+extern FxResult fxi_card_port_xip_swap_into(const FxPortInstallSpec *spec, uintptr_t page, uintptr_t into);
 extern FxResult fx_port_card_port_attach(void);
 
 #define INST_FN(addr, type) ((type)(uintptr_t)(addr))
@@ -389,8 +390,10 @@ static FxResult inst_migrate_xip_pages(const FxPortInstallSpec *spec, FxInstallS
         if (sc->page_xip[i] != 1u) continue;
         uintptr_t page = sc->page_va[i], ddr = slab_base + slot * FX_BOOT_PAGE;
         memcpy((void *)ddr, (const void *)page, FX_BOOT_PAGE); op_clean(ddr, FX_BOOT_PAGE);
-        result = op_remap_xip_irq(spec, page, sc->slab_pas[slot], (sc->slab_attrs[slot] & ~3u) | 3u,
-                                  sc->page_orig_pa[i], sc->page_orig_attr[i], 1, &release_safe);
+        /* Ask the stock protect path to split a 2 MiB block with the page's existing attributes first, then try the
+         * gap-free OA-only swap. Fall back to unmap/map if the page layout is not eligible. */
+        result = inst_mmu_op(spec, INST_MMU_PROTECT, page, FX_BOOT_PAGE, 0u, sc->page_orig_attr[i], 0) ? FX_CAPABILITY : fxi_card_port_xip_swap_into(spec, page, ddr);
+        if (result != FX_OK) result = op_remap_xip_irq(spec, page, sc->slab_pas[slot], (sc->slab_attrs[slot] & ~3u) | 3u, sc->page_orig_pa[i], sc->page_orig_attr[i], 1, &release_safe);
         ++slot;
         if (result == FX_OK) sc->migrated_idx[migrated_cnt++] = (uint16_t)i;
     }

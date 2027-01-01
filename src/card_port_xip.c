@@ -33,6 +33,9 @@ static void xip_clean(uintptr_t alias, uint32_t bytes) {
     uintptr_t end = alias + bytes;
     for (uintptr_t p = alias & ~(line - 1u); p < end; p += line)
         __asm__ volatile("dc cvau,%0" :: "r"(p) : "memory");
+    /* Complete the clean before a direct OA-only PTE publish lets a peer core
+     * walk to the new copy (same ordering the BBM TLBI provided implicitly). */
+    __asm__ volatile("dsb ish" ::: "memory");
 }
 static void xip_sync_icache(void) { __asm__ volatile("dsb ish; ic ialluis; dsb ish; isb" ::: "memory"); }
 #else
@@ -229,8 +232,9 @@ static FxResult xip_build_tx_locked(const FxNativeMmuContext *mmu, const FxNativ
     return FX_OK;
 }
 
-FxResult fxi_card_port_xip_swap_mmu_page_spec(const FxPortInstallSpec *spec, uintptr_t page) {
-    if (!spec || (page & (FX_BOOT_PAGE - 1u))) return FX_ARGUMENT;
+/* into: page-aligned DDR VA to migrate into, or 0 to allocate a retained page here. */
+FxResult fxi_card_port_xip_swap_into(const FxPortInstallSpec *spec, uintptr_t page, uintptr_t into) {
+    if (!spec || (page & (FX_BOOT_PAGE - 1u)) || (into & (FX_BOOT_PAGE - 1u))) return FX_ARGUMENT;
     const FxNativeMmuContext *mmu = (const FxNativeMmuContext *)spec->mmu_context;
     const uint64_t mair = xip_read_mair();
     FxNativeMmuGeometry geo = {0};
@@ -245,9 +249,9 @@ FxResult fxi_card_port_xip_swap_mmu_page_spec(const FxPortInstallSpec *spec, uin
     if (xip_pa >= spec->ddr_min && xip_pa < spec->ddr_max &&
         !fx_port_private_code(fx_core_services())) return FX_OK;
 
-    void *raw = xip_alloc(spec, 2u * FX_BOOT_PAGE - 1u);
-    if (!raw) return FX_BUDGET;
-    const uintptr_t ddr = ((uintptr_t)raw + (FX_BOOT_PAGE - 1u)) & ~(uintptr_t)(FX_BOOT_PAGE - 1u);
+    void *raw = into ? 0 : xip_alloc(spec, 2u * FX_BOOT_PAGE - 1u);
+    if (!raw && !into) return FX_BUDGET;
+    const uintptr_t ddr = into ? into : ((uintptr_t)raw + (FX_BOOT_PAGE - 1u)) & ~(uintptr_t)(FX_BOOT_PAGE - 1u);
     uint64_t *leaf = NULL, ddr_pa = 0u;
     uint32_t leaf_level = 0u;
     if (fx_native_mmu_walk_locked(mmu, &g_xip_l3_pool, &geo, pre_roots[0], ddr,
@@ -281,13 +285,30 @@ FxResult fxi_card_port_xip_swap_mmu_page_spec(const FxPortInstallSpec *spec, uin
         xip_free(spec, raw);
         return tx_err;
     }
-    for (uint32_t k = 0u; k < tx.unique; ++k) fx_native_mmu_write_pte_locked(tx.ptes[k], 0u);
-    xip_bbm_tlbi();
+    /* Another core may be executing from this page (Nikon's spin locks share
+     * the MMU helper page). Arm ARM requires BBM only if an attribute or block
+     * size changes, or an OA is writable, or contents differ. For a read-only
+     * page whose copy is identical and whose only change is the OA, publish the
+     * new PTE directly and invalidate afterwards. Keep the BBM path otherwise. */
+    int only_address = 1;
+    for (uint32_t k = 0u; k < tx.unique; ++k) {
+        uint64_t was = *tx.ptes[k];
+        if ((was & 3u) != 3u || !(was & FX_XIP_PTE_RO) || !(tx.news[k] & FX_XIP_PTE_RO) ||
+            ((was ^ tx.news[k]) & ~FX_MMU_PA_MASK)) only_address = 0;
+    }
+    if (!only_address) {
+        for (uint32_t k = 0u; k < tx.unique; ++k) fx_native_mmu_write_pte_locked(tx.ptes[k], 0u);
+        xip_bbm_tlbi();
+    }
     for (uint32_t k = 0u; k < tx.unique; ++k) fx_native_mmu_write_pte_locked(tx.ptes[k], tx.news[k]);
     xip_bbm_tlbi();
     xip_sync_icache();
     xip_bbm_leave(daif);
     return FX_OK;
+}
+
+FxResult fxi_card_port_xip_swap_mmu_page_spec(const FxPortInstallSpec *spec, uintptr_t page) {
+    return fxi_card_port_xip_swap_into(spec, page, 0u);
 }
 
 #if !defined(__aarch64__)
