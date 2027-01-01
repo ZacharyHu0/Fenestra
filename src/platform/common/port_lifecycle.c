@@ -43,6 +43,8 @@ static uint32_t current_nvm_status(FxPortState *s) {
     return (uint32_t)fx_port_nvm_guard_active();
 }
 
+static uint32_t nvm_late_poll_ep, nvm_late_poll_stopped;
+
 static void loader_step_nvm_and_settle(FxPortState *s, FxStartupService *startup, int card_mounted) {
 #if defined(FX_UNIVERSAL_CORE) || defined(FX_CARD_PORT_INPUTS)
     const FxPortServicesV4 *svc = fx_core_services();
@@ -54,8 +56,19 @@ static void loader_step_nvm_and_settle(FxPortState *s, FxStartupService *startup
         }
         if (atomic_load_explicit(&s->nvm_guard_latched, memory_order_acquire) == 1u) {
             uint32_t sd_ep = atomic_load_explicit(&startup->shutdown_epoch, memory_order_acquire);
-            if (!fx_sd_is_active_word(sd_ep) && (!sd_ep || card_mounted))
+            if (!fx_sd_is_active_word(sd_ep) && (!sd_ep || card_mounted)) {
                 (void)fx_card_port_nvm_poll(0u, 0);
+            } else if (fx_sd_is_active_word(sd_ep) &&
+                       fx_startup_service_shutdown_completed(startup, sd_ep)) {
+                /* Stock firmware writes settings blocks after the shutdown-path forced
+                 * flush. Polling before any late write is a cheap dirty-count no-op;
+                 * a hard card error stops retries for this epoch. */
+                if (nvm_late_poll_ep != sd_ep) { nvm_late_poll_ep = sd_ep; nvm_late_poll_stopped = 0u; }
+                if (!nvm_late_poll_stopped) {
+                    int late_rc = fx_card_port_nvm_poll(0u, 1);
+                    if (late_rc != FX_OK && late_rc != FX_BUSY) nvm_late_poll_stopped = 1u;
+                }
+            }
         }
     }
 #endif
