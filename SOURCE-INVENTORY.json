@@ -1873,8 +1873,8 @@
     },
     {
       "path": "src/platform/common/port_lifecycle.c",
-      "bytes": 27214,
-      "sha256": "c37f0fe617032d85db688f125f5e6f14429c3f78b72926754a6a081bea56ef13"
+      "bytes": 27249,
+      "sha256": "ca79fd7aaee9e226fdf2c744f760dfc56d9fda5da8c7cd43e638766fb8ecdfef"
     },
     {
       "path": "src/platform/common/port_lifecycle_tier.c",
@@ -4108,8 +4108,8 @@
     },
     {
       "path": "tests/test_loader_lifecycle.py",
-      "bytes": 66727,
-      "sha256": "6896e96ae898c79174ff7059282c30677817fa964ddc8809d6293a7ebd7daafe"
+      "bytes": 68270,
+      "sha256": "7eeaddaac28cdcde3b0b401bab8be3561a0794c848b8673ea9524b978812e765"
     },
     {
       "path": "tests/test_locate_profile.py",

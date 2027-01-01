@@ -283,7 +283,7 @@ static int loader_boot_orchestrate(FxPortState *s, FxStartupService *startup, in
     return 1;
 }
 
-enum { FX_NVM_PARK_DRAIN_MS = 3000u, FX_NVM_PARK_DRAIN_MAX = 2048u, FX_NVM_PARK_DRAIN_TICKS = 10u }; static uint32_t nvm_park_drain_ep;
+enum { FX_NVM_PARK_DRAIN_MS = 3000u, FX_NVM_PARK_DRAIN_MAX = 2048u, FX_NVM_PARK_DRAIN_TICKS = 10u }; static uint32_t nvm_park_drain_gen;
 
 /* Zf parks the loader as soon as shutdown completes, but stock writes settings
  * blocks after that point. Drain late writes for a bounded window while the
@@ -291,8 +291,7 @@ enum { FX_NVM_PARK_DRAIN_MS = 3000u, FX_NVM_PARK_DRAIN_MAX = 2048u, FX_NVM_PARK_
  * The 3 s window is based on the 0.3-0.5 s emulator observation (unverified HW). */
 static void loader_park_drain_nvm(FxStartupService *startup, uint32_t ep) {
 #if defined(FX_UNIVERSAL_CORE) || defined(FX_CARD_PORT_INPUTS)
-    const FxPortServicesV4 *svc = fx_core_services();
-    FxPortState *s = fx_port_state();
+    const FxPortServicesV4 *svc = fx_core_services(); FxPortState *s = fx_port_state();
     if (!s || !svc || !svc->nvm || atomic_load_explicit(&s->nvm_guard_latched, memory_order_acquire) != 1u) return;
     uint64_t hz = fx_load_frq_hz(), start = fx_load_ticks_now();
     uint64_t span = hz >= 1000u ? (hz / 1000u) * FX_NVM_PARK_DRAIN_MS : 0u;
@@ -312,8 +311,9 @@ static int loader_park_if_stopped(FxStartupService *startup, FxWorkerWait *lw, u
     if (!fx_port_has_option(FX_BOARD_PARK_ON_STOP)) return 0;
     uint32_t ep = atomic_load_explicit(&startup->shutdown_epoch, memory_order_acquire);
     if (!fx_sd_is_active_word(ep) || !fx_startup_service_shutdown_completed(startup, ep)) return 0;
-    if (nvm_park_drain_ep != ep) {
-        nvm_park_drain_ep = ep; loader_park_drain_nvm(startup, ep);
+    uint32_t gen = fx_sd_gen(ep);
+    if (nvm_park_drain_gen != gen) {
+        nvm_park_drain_gen = gen; loader_park_drain_nvm(startup, ep);
         if (!fx_sd_same_active(&startup->shutdown_epoch, ep)) return 0;
     }
     /* Ticket predates the epoch read. A concurrent cancel either changes it
