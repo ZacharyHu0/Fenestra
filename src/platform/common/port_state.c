@@ -66,7 +66,7 @@ uint32_t fx_port_raw_card_rename(const char *a, const char *b_path) {
 }
 
 uint32_t fx_port_ui_text_base(void) {
-    return FX_PORT_TEXT_BASE + 26u;
+    return FX_PORT_TEXT_BASE + 44u;
 }
 uint32_t fx_port_about_text_base(void) { return fx_port_ui_text_base() + FX_NATIVE_UI_TEXTS; }
 uint32_t fx_port_module_text_base(void) { return fx_port_about_text_base() + FX_ABOUT_TEXT_COUNT; }

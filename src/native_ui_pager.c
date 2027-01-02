@@ -1,6 +1,7 @@
 #include "fenestra_native_ui_pager.h"
 #include "fenestra_native_ui_reader.h"
 #include "fenestra_memory.h"
+#include "internal/ui_lang_internal.h"
 #define PAGER_TAG 65536u
 typedef struct Pager Pager;
 typedef struct Page Page;
@@ -243,7 +244,10 @@ static FxResult window_snapshot(FxNativeUi *u,FxUiControl *out,uint32_t *count,u
     if(!modal && page->ordinal*FX_NATIVE_UI_PAGE_ITEMS+children<total) {
         out[n]=(FxUiControl){.abi=FX_UI_CONTROL_ABI,.bytes=sizeof(FxUiControl),.parent=out[0].id,
             .kind=FX_UI_PAGE,.flags=FX_UI_ENABLED|FX_UI_VISIBLE};
-        memcpy(out[n].label,"Next page",10u);versions[n]=*revision;order[n]=(uint8_t)n;++n;
+        static const char *const np[3] = {"下一页","下一頁","Next page"};
+        const char *lbl = np[fxi_ui_lang_or_en()];
+        uint32_t nl = 0u; while (lbl[nl] && nl + 1u < sizeof(out[n].label)) { out[n].label[nl] = lbl[nl]; ++nl; }
+        out[n].label[nl] = '\0'; versions[n]=*revision;order[n]=(uint8_t)n;++n;
     }
     /* Resolve all destinations before any of these copied rows is published.
      * Condition callbacks only consume the resulting native event records. */

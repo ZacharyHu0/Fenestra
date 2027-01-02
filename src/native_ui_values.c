@@ -1,4 +1,21 @@
 #include "internal/native_ui_internal.h"
+#include "internal/ui_lang_internal.h"
+
+extern __attribute__((weak)) uint32_t fxi_port_live_lang_mode(void);
+static _Atomic uint32_t g_fxi_ui_lang_mode = UINT32_MAX;
+void fxi_ui_set_lang_mode(uint32_t mode) {
+    uint32_t clamped = (mode <= FXI_LANG_EN) ? mode : FXI_LANG_EN;
+    atomic_store_explicit(&g_fxi_ui_lang_mode, clamped, memory_order_release);
+}
+uint32_t fxi_ui_get_lang_mode(void) {
+    uint32_t v = atomic_load_explicit(&g_fxi_ui_lang_mode, memory_order_acquire);
+    if (v <= FXI_LANG_EN) return v;
+    if (fxi_port_live_lang_mode) {
+        uint32_t live = fxi_port_live_lang_mode();
+        if (live <= FXI_LANG_EN) return live;
+    }
+    return FXI_LANG_EN;
+}
 #include "internal/platform_ui_internal.h"
 
 /* Text was bounded/validated at publication. Decode UTF-8 into owned native
@@ -61,7 +78,10 @@ static void fetch_control_strings_locked(FxNativeUi *u, const FxUiControl *c,
         copy_cstr(value_out, c->text, sizeof(c->text));
     }
     if (c->kind == FX_UI_DIALOG && !value_out[0]) memcpy(value_out, label_out, FX_UI_TEXT_V2);
-    if (c->kind == FX_UI_SWITCH) copy_cstr(value_out, c->value ? "On" : "Off", 4u);
+    if (c->kind == FX_UI_SWITCH) {
+        static const char *const sw[3][2] = {{"关闭","开启"},{"關閉","開啟"},{"Off","On"}};
+        copy_cstr(value_out, sw[fxi_ui_lang_or_en()][c->value ? 1 : 0], FX_UI_TEXT_V2);
+    }
     if (c->kind == FX_UI_CHOICE) {
         if (!c->id || !u->owner ||
             fxi_ui_get_option_text_locked(u->owner, c->id, c->value, value_out) != FX_OK)
@@ -181,12 +201,16 @@ void fxi_native_ui_picker_labels_locked(FxNativeUi *u, const FxUiControl *c, uin
                 if (!c->id || !u->owner ||
                     fxi_ui_get_option_text_locked(u->owner, c->id, i, text_buf) != FX_OK)
                     copy_cstr(text_buf, i < FX_UI_OPTIONS ? c->options[i] : "", FX_UI_OPTION_TEXT);
-            } else if (c->kind == FX_UI_SWITCH)
-                copy_cstr(text_buf, i ? "On" : "Off", 4u);
-            else if (c->kind == FX_UI_DOCUMENT)
-                copy_cstr(text_buf, i ? "Next" : "Previous", 9u);
-            else
-                copy_cstr(text_buf, i ? "Cancel" : "OK", 7u);
+            } else if (c->kind == FX_UI_SWITCH) {
+                static const char *const sw[3][2] = {{"关闭","开启"},{"關閉","開啟"},{"Off","On"}};
+                copy_cstr(text_buf, sw[fxi_ui_lang_or_en()][i ? 1 : 0], sizeof(text_buf));
+            } else if (c->kind == FX_UI_DOCUMENT) {
+                static const char *const dc[3][2] = {{"上一页","下一页"},{"上一頁","下一頁"},{"Previous","Next"}};
+                copy_cstr(text_buf, dc[fxi_ui_lang_or_en()][i ? 1 : 0], sizeof(text_buf));
+            } else {
+                static const char *const dl[3][2] = {{"确定","取消"},{"確定","取消"},{"OK","Cancel"}};
+                copy_cstr(text_buf, dl[fxi_ui_lang_or_en()][i ? 1 : 0], sizeof(text_buf));
+            }
         } else {
             text_buf[0] = '\0';
         }
@@ -453,20 +477,24 @@ int fx_native_ui_text(FxNativeUi *u, uint32_t id, const uint16_t **out, uint32_t
          * Supply a completed blank, rather than an unavailable empty resource. */
         static const uint16_t blank[] = u" ";
         value = n < u->count ? u->labels[n] : blank;
-    } else if (n < 2u * FX_UI_CONTROLS)
-        value = u->values[n - FX_UI_CONTROLS];
-    else if (n < 2u * FX_UI_CONTROLS + FX_UI_MAX_OPTIONS)
+    } else if (n < 2u * FX_UI_CONTROLS) {
+        uint32_t ci = n - FX_UI_CONTROLS, li = fxi_ui_lang_or_en();
+        if (ci < u->count && u->controls[ci].kind == FX_UI_SWITCH) {
+            static const uint16_t *const sw[3][2] = {{u"关闭",u"开启"},{u"關閉",u"開啟"},{u"Off",u"On"}};
+            value = sw[li][u->controls[ci].value ? 1 : 0];
+        } else value = u->values[ci];
+    } else if (n < 2u * FX_UI_CONTROLS + FX_UI_MAX_OPTIONS) {
         value = u->option_text[n - 2u * FX_UI_CONTROLS];
-    else if (n < FX_NATIVE_UI_ROW_VALUES)
+    } else if (n < FX_NATIVE_UI_ROW_VALUES)
         value = u->row_labels[n - FX_NATIVE_UI_ROW_LABELS];
     else if (n < FX_NATIVE_UI_BACK_TEXT)
         value = u->row_values[n - FX_NATIVE_UI_ROW_VALUES];
     else if (n == FX_NATIVE_UI_BACK_TEXT) {
-        static const uint16_t back[] = u"Back";
-        value = back;
+        static const uint16_t *const bk[3] = {u"返回", u"返回", u"Back"};
+        value = bk[fxi_ui_lang_or_en()];
     } else {
-        static const uint16_t retry[] = u"UI unavailable; Retry";
-        value = retry;
+        static const uint16_t *const rt[3] = {u"UI 菜单不可用; 重试", u"UI 資源不可用; 重試", u"UI unavailable; Retry"};
+        value = rt[fxi_ui_lang_or_en()];
     }
     uint32_t len = 0;
     /* Native shaping treats an empty resource as unfinished and can retain

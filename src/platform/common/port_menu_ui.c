@@ -5,6 +5,20 @@
 #include "fenestra_startup_ui.h"
 #include "fenestra_native_namespace.h"
 #include "fenestra_native_ui_callbacks.h"
+#include "port_ui_lang.h"
+#include "port_about_lang.h"
+#include "port_dev_internal.h"
+__attribute__((weak)) int fxi_dev_mode_enabled(void);
+__attribute__((weak)) int fxi_dev_auto_usb_enabled(void);
+__attribute__((weak)) int fxi_dev_resolve_row_value(FxPortState *s, uint32_t row, int *enabled, uint32_t *val_out);
+__attribute__((weak)) FxNativePage *fxi_dev_page(FxPortState *s);
+__attribute__((weak)) void fxi_dev_reset_menu(void);
+__attribute__((weak)) void fxi_dev_dyn_text(uint32_t slot, uint32_t li, const uint16_t **text, uint32_t *bytes);
+__attribute__((weak)) uint32_t fxi_dev_open_action(void *p);
+__attribute__((weak)) uint32_t fxi_dev_mode_toggle(void *p);
+__attribute__((weak)) uint32_t fxi_dev_auto_usb_toggle(void *p);
+__attribute__((weak)) uint32_t fxi_dev_power_refresh_action(void *p);
+__attribute__((weak)) uint32_t fxi_dev_csv_export_action(void *p);
 extern __attribute__((weak)) FxLoadTiming *fx_port_core_load_timing(FxPortState *s);
 
 #if defined(FX_UNIVERSAL_CORE) || defined(FX_CARD_PORT_INPUTS)
@@ -83,6 +97,8 @@ static uint32_t resolve_row_value(FxPortState *s, const FxNativePage *page, uint
         *enabled = fx_port_menu_ptp_active();
         return FX_PORT_TEXT_BASE + (atomic_load(&fx_port_core_ptp(s)->enabled) ? 14u : 15u);
     }
+    uint32_t dval = 0u;
+    if (fxi_dev_resolve_row_value && fxi_dev_resolve_row_value(s, row, enabled, &dval)) return dval;
 #if defined(FX_UNIVERSAL_CORE) || defined(FX_CARD_PORT_INPUTS)
     if (has_card_tools()) {
         if (row == 0x7ff8u) {
@@ -155,23 +171,25 @@ void fx_port_refresh_core(FxPortState *s) {
     FxNativeMenu *core_menu = fx_port_core_menu(s);
     void *mutex = (void *)b->gui_mutex;
     FX_PORT_FN(b->gui_lock_fn, void (*)(void *))(mutex);
-    int repaint = hal->ui.current_page() == &core_menu->page;
-    if (repaint) {
-        (void)fx_port_page_opened(&core_menu->page);
-        void *content = (void *)core_menu->page.content;
-        const FxNativeDescriptor *d = (const FxNativeDescriptor *)core_menu->page.descriptor;
+    FxNativePage *cur = hal->ui.current_page(), *devp = fxi_dev_page ? fxi_dev_page(s) : 0;
+    FxNativePage *target = (cur == &core_menu->page) ? &core_menu->page : ((devp && cur == devp) ? devp : 0);
+    if (target) {
+        (void)fx_port_page_opened(target);
+        void *content = (void *)target->content;
+        const FxNativeDescriptor *d = (const FxNativeDescriptor *)target->descriptor;
         const FxNativeRow *rows = (const FxNativeRow *)d->rows;
         for (uint32_t i = 0u; i < d->count; ++i) {
             void *row = FX_PORT_FN(b->gui_find_row, void *(*)(uint32_t, void *))(rows[i].word[6], content);
             if (!row) continue;
             FX_PORT_FN(b->gui_mark_dirty, void (*)(void *, uint32_t))(row, 1u);
             uint32_t rid = rows[i].word[6];
-            if (rid == 0x7ff5u || rid == 0x7ff7u || rid == 0x7ff8u || rid == 0x7ffau) {
+            if (rid == 0x7ff5u || rid == 0x7ff7u || rid == 0x7ff8u || rid == 0x7ffau ||
+                (rid >= FXI_ROW_DEV_MODE && rid <= FXI_ROW_DEV_MEM)) {
                 void *value = FX_PORT_FN(b->gui_row_child, void *(*)(void *, uint32_t))(row, b->gui_value_child_id);
                 if (value) FX_PORT_FN(b->gui_mark_dirty, void (*)(void *, uint32_t))(value, 1u);
             }
         }
-        void *canvases[2] = {(void *)core_menu->page.surface, (void *)core_menu->page.content};
+        void *canvases[2] = {(void *)target->surface, (void *)target->content};
         for (uint32_t i = 0u; i < 2u; ++i)
             if (canvases[i]) {
                 FX_PORT_FN(hal->ui.menu_draw.dirty, void (*)(void *, uint32_t))(canvases[i], 1u);
@@ -269,7 +287,7 @@ static int build_core_and_setup(FxPortState *s, const FxPortHal *hal, const FxPo
     int card_tools = has_card_tools();
 #endif
     uint32_t tb = b->stock_text_count;
-    FxNativeEntry core[10];
+    FxNativeEntry core[11];
     uint32_t core_count = 0u;
     core[core_count++] = (FxNativeEntry){tb + 12u, 0x7ff5u, 0u, 1u, (uintptr_t)enable_toggle, profile.stay};
 #if defined(FX_UNIVERSAL_CORE) || defined(FX_CARD_PORT_INPUTS)
@@ -285,6 +303,8 @@ static int build_core_and_setup(FxPortState *s, const FxPortHal *hal, const FxPo
     }
 #endif
     core[core_count++] = (FxNativeEntry){tb + 16u, 0x7ff9u, 0u, 0u, (uintptr_t)reset_settings, profile.stay};
+    if (fxi_dev_open_action)
+        core[core_count++] = (FxNativeEntry){tb + 26u, FXI_ROW_DEV_ENTRY, 1u, 0u, (uintptr_t)fxi_dev_open_action, FX_NATIVE_DEV_PAGE};
     core[core_count++] = (FxNativeEntry){fx_port_about_text_base(), 0x7ffcu, 1u, 0u, (uintptr_t)fx_port_about_open_action, FX_NATIVE_ABOUT_PAGE};
     core[core_count++] = (FxNativeEntry){tb + 4u, 0x7ff3u, 0u, 0u, (uintptr_t)fx_port_noop, profile.back};
     FxNativeEntry wonder[2] = {
@@ -296,6 +316,23 @@ static int build_core_and_setup(FxPortState *s, const FxPortHal *hal, const FxPo
         fx_native_menu_build(fx_port_core_wonder(s), &profile, FX_PORT_WONDER_ID, tb + 1u,
                              wonder, 2u, callbacks) != FX_OK)
         return 0;
+    if (fxi_dev_mode_toggle && fxi_dev_reset_menu) {
+        FxNativeMenuProfile dp = profile; dp.back = FX_PORT_FENESTRA_ID;
+        FxNativeEntry de[8] = {
+            {tb+27u,FXI_ROW_DEV_MODE,0u,1u,(uintptr_t)fxi_dev_mode_toggle,dp.stay},
+            {tb+28u,FXI_ROW_AUTO_USB,0u,1u,(uintptr_t)fxi_dev_auto_usb_toggle,dp.stay},
+            {tb+29u,FXI_ROW_DEV_POWER,0u,1u,(uintptr_t)fxi_dev_power_refresh_action,dp.stay},
+            {tb+30u,FXI_ROW_DEV_SHOTS,0u,1u,(uintptr_t)fxi_dev_power_refresh_action,dp.stay},
+            {tb+31u,FXI_ROW_DEV_EXPORT,0u,1u,(uintptr_t)fxi_dev_csv_export_action,dp.stay},
+            {tb+32u,FXI_ROW_DEV_MODS,0u,1u,(uintptr_t)fx_port_noop,dp.stay},
+            {tb+33u,FXI_ROW_DEV_MEM,0u,1u,(uintptr_t)fx_port_noop,dp.stay},
+            {tb+4u,0x7ff3u,0u,0u,(uintptr_t)fx_port_noop,FX_PORT_FENESTRA_ID},
+        };
+        fxi_dev_reset_menu();
+        if (fx_native_menu_build(&g_fxi_dev.menu, &dp, FX_NATIVE_DEV_PAGE, tb + 26u, de, 8u, callbacks) != FX_OK)
+            return 0;
+        atomic_store_explicit(&g_fxi_dev.menu_built, 1u, memory_order_release);
+    }
     memcpy(s->rows + 2u, rows, b->setup_stock_row_count * sizeof(*rows));
     memcpy(s->events + 2u, (const void *)d->events, b->setup_stock_row_count * sizeof(uintptr_t));
     uintptr_t link_act = hal->menu.entry_link_action ? hal->menu.entry_link_action : (uintptr_t)fx_port_noop;
@@ -321,6 +358,7 @@ static void rollback_menu_attach(FxPortState *s, int created_unanchored) {
      * return FX_BUSY on subsequent retry after a transient alloc or CAS failure. */
     memset(fx_port_core_menu(s), 0, sizeof(FxNativeMenu));
     memset(fx_port_core_wonder(s), 0, sizeof(FxNativeMenu));
+    if (fxi_dev_reset_menu) fxi_dev_reset_menu();
     memset(&s->setup_page, 0, sizeof(s->setup_page));
     memset(&s->setup, 0, sizeof(s->setup));
     atomic_store_explicit(&s->menu_claiming, 0u, memory_order_release);
@@ -413,6 +451,7 @@ FxNativePage *fx_port_menu_page(uint32_t group, uint32_t id) {
             return u ? fx_native_ui_page(u, id) : 0;
         }
         if (id == FX_PORT_FENESTRA_ID) return &fx_port_core_menu(s)->page;
+        if (id == FX_NATIVE_DEV_PAGE && fxi_dev_page) return fxi_dev_page(s);
         if (id == FX_NATIVE_ABOUT_PAGE) {
             FxAboutState *ab = fx_port_about_ensure(s);
             return ab ? &ab->menu.page : 0;
@@ -427,52 +466,11 @@ FxNativePage *fx_port_menu_page(uint32_t group, uint32_t id) {
     return fx_port_lookup_stock_page(s, group, id);
 }
 
-static void core_enable_label(FxPortState *s, const uint16_t **text, uint32_t *bytes) {
-    FxStartupService *startup = fx_port_core_startup(s);
-    uint32_t cmd = atomic_load(&startup->command);
-    uint32_t act = atomic_load(&s->activation), mphase = atomic_load(&s->phase);
-    FxEnableState st = fx_startup_enable_state(
-        fx_startup_service_shutting_down(startup), atomic_load(&startup->phase),
-        atomic_load(&startup->desired), atomic_load(&startup->abnormal_flag),
-        cmd == FX_START_AUTO_ON || cmd == FX_START_AUTO_OFF || cmd == FX_START_RESET,
-        atomic_load(&startup->config_error), act && mphase < 2u, act && mphase == 2u, act && mphase >= 3u);
-    static const uint16_t s_off[] = u"Off", s_non[] = u"Next On", s_on[] = u"On";
-    static const uint16_t s_noff[] = u"Next Off", s_load[] = u"Loading", s_stop[] = u"Stopping";
-    static const uint16_t s_chk[] = u"Checking card", s_sav[] = u"Saving", s_safe[] = u"Safe mode";
-    static const uint16_t s_cerr[] = u"Card error", s_serr[] = u"Save error", s_err[] = u"Error";
-    static const struct { const uint16_t *p; uint32_t n; } tab[] = {
-        [FX_ENABLE_OFF] = {s_off, sizeof(s_off) - 2u}, [FX_ENABLE_NEXT_ON] = {s_non, sizeof(s_non) - 2u},
-        [FX_ENABLE_ON] = {s_on, sizeof(s_on) - 2u}, [FX_ENABLE_NEXT_OFF] = {s_noff, sizeof(s_noff) - 2u},
-        [FX_ENABLE_LOADING] = {s_load, sizeof(s_load) - 2u}, [FX_ENABLE_STOPPING] = {s_stop, sizeof(s_stop) - 2u},
-        [FX_ENABLE_CHECKING_CARD] = {s_chk, sizeof(s_chk) - 2u}, [FX_ENABLE_SAVING] = {s_sav, sizeof(s_sav) - 2u},
-        [FX_ENABLE_SAFE_MODE] = {s_safe, sizeof(s_safe) - 2u}, [FX_ENABLE_CARD_ERROR] = {s_cerr, sizeof(s_cerr) - 2u},
-        [FX_ENABLE_SAVE_ERROR] = {s_serr, sizeof(s_serr) - 2u}, [FX_ENABLE_ERROR] = {s_err, sizeof(s_err) - 2u},
-    };
-    uint32_t idx = ((uint32_t)st < (uint32_t)(sizeof(tab) / sizeof(tab[0])) && tab[st].p) ? (uint32_t)st : (uint32_t)FX_ENABLE_OFF;
-    *text = tab[idx].p;
-    *bytes = tab[idx].n;
-}
-
-static void core_menu_label(FxPortState *s, uint32_t offset, const uint16_t **text, uint32_t *bytes) {
-    if (offset == 10u) { core_enable_label(s, text, bytes); return; }
-    static const uint16_t t0[] = u"Fenestra", t1[] = u"WonderLantern", t2[] = u"Settings",
-        t3[] = u"Volatile", t4[] = u"Back", t5[] = u"No loaded modules", t6[] = u"Virtual",
-        t7[] = u"Clear virtual NVM", t8[] = u"Clearing", t9[] = u"Cleared", t11[] = u"Modules",
-        t12[] = u"Enable", t13[] = u"Normal", t14[] = u"On", t15[] = u"Off",
-        t16[] = u"Reset settings", t20[] = u"USB Debug", t21[] = u"Previous", t22[] = u"Next",
-        t23[] = u"Safe format", t24[] = u"UI resources unavailable", t25[] = u"Retry", tdef[] = u"Module";
-    static const struct { const uint16_t *p; uint32_t n; } tab[26] = {
-        [0] = {t0, sizeof(t0) - 2u}, [1] = {t1, sizeof(t1) - 2u}, [2] = {t2, sizeof(t2) - 2u},
-        [3] = {t3, sizeof(t3) - 2u}, [4] = {t4, sizeof(t4) - 2u}, [5] = {t5, sizeof(t5) - 2u},
-        [6] = {t6, sizeof(t6) - 2u}, [7] = {t7, sizeof(t7) - 2u}, [8] = {t8, sizeof(t8) - 2u},
-        [9] = {t9, sizeof(t9) - 2u}, [11] = {t11, sizeof(t11) - 2u}, [12] = {t12, sizeof(t12) - 2u},
-        [13] = {t13, sizeof(t13) - 2u}, [14] = {t14, sizeof(t14) - 2u}, [15] = {t15, sizeof(t15) - 2u},
-        [16] = {t16, sizeof(t16) - 2u}, [20] = {t20, sizeof(t20) - 2u}, [21] = {t21, sizeof(t21) - 2u},
-        [22] = {t22, sizeof(t22) - 2u}, [23] = {t23, sizeof(t23) - 2u}, [24] = {t24, sizeof(t24) - 2u},
-        [25] = {t25, sizeof(t25) - 2u},
-    };
-    if (offset < 26u && tab[offset].p) { *text = tab[offset].p; *bytes = tab[offset].n; return; }
-    *text = tdef; *bytes = sizeof(tdef) - 2u;
+uint32_t fxi_port_live_lang_mode(void) {
+    const FxPortBoardProfile *b = fx_port_board();
+    if (!b || !b->locale_index_addr) return UINT32_MAX;
+    uint32_t raw = *(const volatile uint32_t *)b->locale_index_addr;
+    return raw < b->stock_language_count ? fxi_port_lang_index(b, (int32_t)raw) : UINT32_MAX;
 }
 
 void fx_port_menu_text(int32_t language, int32_t id, const uint16_t **text, uint32_t *bytes) {
@@ -481,18 +479,22 @@ void fx_port_menu_text(int32_t language, int32_t id, const uint16_t **text, uint
     if (!b) { *text = empty; *bytes = 0u; return; }
     FxPortState *s = fx_port_state();
     if (s && !atomic_load_explicit(&s->menu_attached, memory_order_acquire)) s = 0;
+    uint32_t li = fxi_port_lang_index(b, language);
+    if (s && id >= (int32_t)b->stock_text_count && fxi_ui_set_lang_mode) fxi_ui_set_lang_mode(li);
     uint32_t ui_base = fx_port_ui_text_base(), about_base = fx_port_about_text_base(), mod_base = fx_port_module_text_base();
     if (s && id >= (int32_t)mod_base && fx_port_module_text(s, (uint32_t)id, text, bytes)) return;
     if (s && id >= (int32_t)about_base && id < (int32_t)(about_base + FX_ABOUT_TEXT_COUNT)) {
-        if (fx_about_menu_text(atomic_load_explicit(&s->about, memory_order_acquire), (uint32_t)id - about_base, text, bytes))
+        if (fxi_about_menu_text_lang(atomic_load_explicit(&s->about, memory_order_acquire), (uint32_t)id - about_base, li, text, bytes))
             return;
     }
     if (s && id >= (int32_t)ui_base && id < (int32_t)(ui_base + FX_NATIVE_UI_TEXTS)) {
         if (fx_native_ui_text(fx_port_module_ui(UINT32_MAX, 0), (uint32_t)id, text, bytes)) return;
         *text = empty; *bytes = 0u; return;
     }
-    if (s && id >= (int32_t)b->stock_text_count && id < (int32_t)(b->stock_text_count + 26u)) {
-        core_menu_label(s, (uint32_t)id - b->stock_text_count, text, bytes);
+    if (s && id >= (int32_t)b->stock_text_count && id < (int32_t)(b->stock_text_count + 44u)) {
+        uint32_t off = (uint32_t)id - b->stock_text_count;
+        if (off >= 35u && off <= 39u && fxi_dev_dyn_text) fxi_dev_dyn_text(off - 35u, li, text, bytes);
+        else fxi_core_menu_label(s, off, li, text, bytes);
         return;
     }
     if ((uint32_t)language >= b->stock_language_count) language = 0;

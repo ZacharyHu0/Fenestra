@@ -1,5 +1,40 @@
 #include "fenestra_module_manager.h"
 #include "fenestra_memory.h"
+#include "internal/ui_lang_internal.h"
+typedef struct {
+    const char *st_restart, *st_load, *st_budget, *st_card, *st_unscan, *st_nomatch, *st_next;
+    const char *title_base, *lbl_changes, *lbl_refresh;
+    const char *w_absent, *w_incomp, *w_inval, *w_unchk, *w_reboot;
+    const char *s_incomp, *s_inval, *lbl_prev, *lbl_next, *lbl_search;
+} MmLangPack;
+static _Atomic uint32_t g_last_mgr_lang = UINT32_MAX;
+static const MmLangPack *mm_lang_pack(void) {
+    static const MmLangPack packs[3] = {
+        {"请重启","加载中","内存不足","卡错误","未扫描","无匹配项","重启后生效",
+         "插件管理","更改状态","重新扫描","不在卡上","不兼容","无效插件","未检查","重启后生效",
+         " (不兼容)"," (无效)","上一页","下一页","搜索插件"},
+        {"請重啟","載入中","資源不足","卡錯誤","未掃描","無符合項目","重啟後生效",
+         "插件管理","變更狀態","重新掃描","不在卡上","不相容","無效插件","未檢查","重啟後生效",
+         " (不相容)"," (無效)","上一頁","下一頁","搜尋插件"},
+        {"Restart","Loading","Resource limit","Card error","Not scanned","No matches","Next boot",
+         "Modules","Changes","Refresh","Not on card","Incompatible","Invalid module","Not checked","After restart",
+         " (incompatible)"," (invalid)","Previous page","Next page","Search modules"},
+    };
+    uint32_t li = fxi_ui_lang_or_en();
+    atomic_store_explicit(&g_last_mgr_lang, li, memory_order_release);
+    return &packs[li];
+}
+static void mm_sync_lang(FxModuleManager *m) {
+    if (atomic_load_explicit(&g_last_mgr_lang, memory_order_acquire) != fxi_ui_lang_or_en())
+        m->ui_pending = 1u;
+}
+static void copy_text(char *out, const char *in, uint32_t cap);
+static uint32_t mm_init_title(char *title, uint32_t cap, const MmLangPack *L) {
+    copy_text(title, L->title_base, cap);
+    uint32_t at = 0u;
+    while (title[at]) ++at;
+    return at;
+}
 static void account_locked(FxModuleManager *m) {
     if(atomic_load(&m->accounting_ready)==2u){
         (void)fx_module_index_account(&m->index,m->index_observer);
@@ -164,22 +199,23 @@ static void publish(FxModuleManager *m) {
     m->ui_pending=1u;
     m->filtered_count=matched_count(m);uint32_t pages=pages_for(m->filtered_count);
     if(m->page>=pages)m->page=pages-1u;
-    const char *status=m->uncertain?"Restart":m->loading?"Loading":m->error==FX_BUDGET?"Resource limit":m->error?"Card error":!m->scanned?"Not scanned":
-        m->filter[0] && !m->filtered_count?"No matches":"Next boot";
-    char title[FX_UI_TEXT]="Modules";
-    uint32_t at=7u;
+    const MmLangPack *L=mm_lang_pack();
+    const char *status=m->uncertain?L->st_restart:m->loading?L->st_load:m->error==FX_BUDGET?L->st_budget:m->error?L->st_card:!m->scanned?L->st_unscan:
+        m->filter[0] && !m->filtered_count?L->st_nomatch:L->st_next;
+    char title[FX_UI_TEXT];
+    uint32_t at=mm_init_title(title,sizeof(title),L);
     if(pages>1u){title[at++]=' ';at+=decimal(title+at,m->page+1u);title[at++]='/';at+=decimal(title+at,pages);}
     copy_text(title+at," - ",sizeof(title)-at);at+=3u;copy_text(title+at,status,sizeof(title)-at);
     if(put(m,1u,FX_UI_PAGE,title,"",0u,FX_UI_VISIBLE|FX_UI_ENABLED|FX_UI_ROOT)!=FX_OK)return;
     /* Keep stable IDs/slots, but move status into the title: Search + Refresh
      * + ten modules + Previous/Next still fit the fourteen-child native view. */
-    if(put(m,2u,FX_UI_ACTION,"Changes",status,0u,0u)!=FX_OK)return;
-    if(put(m,3u,FX_UI_ACTION,"Refresh","",0u,m->uncertain?FX_UI_VISIBLE:3u)!=FX_OK)return;
+    if(put(m,2u,FX_UI_ACTION,L->lbl_changes,status,0u,0u)!=FX_OK)return;
+    if(put(m,3u,FX_UI_ACTION,L->lbl_refresh,"",0u,m->uncertain?FX_UI_VISIBLE:3u)!=FX_OK)return;
     project(m);
     for(uint32_t i=0;i<FX_MANAGED_ROWS;++i) {
         FxManagedModule empty={0};FxManagedModule *e=i<m->view_count?&m->entries[m->view_slots[i]]:&empty;
-        const char *why=!e->present?"Not on card":e->error==FX_CAPABILITY?"Incompatible":e->error?"Invalid module":!e->valid?"Not checked":
-            m->activated && e->current!=e->enabled?"After restart":"";
+        const char *why=!e->present?L->w_absent:e->error==FX_CAPABILITY?L->w_incomp:e->error?L->w_inval:!e->valid?L->w_unchk:
+            m->activated && e->current!=e->enabled?L->w_reboot:"";
         /* Invalid files can still be disabled. Never silently load them. */
         /* Card membership and session residency are different: removing a
          * file never unloads its code or callbacks from the current session. */
@@ -188,7 +224,7 @@ static void publish(FxModuleManager *m) {
         char label[FX_UI_TEXT]={0};copy_text(label,e->id,sizeof(label));
         if(e->error) {
             uint32_t n=0;while(label[n])++n;
-            copy_text(label+n,e->error==FX_CAPABILITY?" (incompatible)":" (invalid)",sizeof(label)-n);
+            copy_text(label+n,e->error==FX_CAPABILITY?L->s_incomp:L->s_inval,sizeof(label)-n);
         }
         if(!label[0])copy_text(label," ",sizeof(label));
         int remapped=!m->rows[i].revision || memcmp(m->rows[i].id,e->id,FX_MODULE_ID_BYTES)!=0;
@@ -196,9 +232,9 @@ static void publish(FxModuleManager *m) {
         if(remapped){memcpy(m->rows[i].id,e->id,FX_MODULE_ID_BYTES);m->rows[i].revision=m->last_ui_revision;
             m->rows[i].serial_floor=m->last_ui_serial;}
     }
-    if(put(m,FX_MANAGER_PREVIOUS,FX_UI_ACTION,"Previous page","",0u,pages>1u?(FX_UI_VISIBLE|(m->page?FX_UI_ENABLED:0u)):0u)!=FX_OK)return;
-    if(put(m,FX_MANAGER_NEXT,FX_UI_ACTION,"Next page","",0u,pages>1u?(FX_UI_VISIBLE|(m->page+1u<pages?FX_UI_ENABLED:0u)):0u)!=FX_OK)return;
-    if(put(m,FX_MANAGER_SEARCH,FX_UI_EDIT,"Search modules",m->filter,FX_MANAGER_FILTER_BYTES-1u,FX_UI_VISIBLE|FX_UI_ENABLED)!=FX_OK)return;
+    if(put(m,FX_MANAGER_PREVIOUS,FX_UI_ACTION,L->lbl_prev,"",0u,pages>1u?(FX_UI_VISIBLE|(m->page?FX_UI_ENABLED:0u)):0u)!=FX_OK)return;
+    if(put(m,FX_MANAGER_NEXT,FX_UI_ACTION,L->lbl_next,"",0u,pages>1u?(FX_UI_VISIBLE|(m->page+1u<pages?FX_UI_ENABLED:0u)):0u)!=FX_OK)return;
+    if(put(m,FX_MANAGER_SEARCH,FX_UI_EDIT,L->lbl_search,m->filter,FX_MANAGER_FILTER_BYTES-1u,FX_UI_VISIBLE|FX_UI_ENABLED)!=FX_OK)return;
     if(!m->search_ready || m->search_revision!=m->last_ui_revision){
         m->search_revision=m->last_ui_revision;m->search_serial_floor=m->last_ui_serial;m->search_ready=1u;
     }
@@ -374,6 +410,7 @@ void fx_module_manager_tick(FxModuleManager *m) {
     if(!m || atomic_load(&m->shutdown) || !acquire(m))return;
     if(atomic_load(&m->shutdown)){release(m);return;}
     ready_locked(m);
+    mm_sync_lang(m);
     if(m->ui_pending)publish(m);
     /* Do not dequeue an intent until the manager can actually handle it.
      * Native input remains in the existing bounded queue during contention. */
