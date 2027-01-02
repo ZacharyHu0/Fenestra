@@ -24,8 +24,19 @@ static void release(FxNativeUi *u,void *memory,uint32_t bytes) {
     else if(memory)fx_allocation_observe(u->observer,bytes,FX_ALLOC_PUBLISHED);
 }
 static void message(FxNativeUiReader *r,const char *text) {
-    uint32_t n=0;while(text[n] && n<FX_TEXT_PAGE_UNITS-1u){r->display[n]=(uint8_t)text[n];++n;}
-    r->display[n]=0;
+    uint32_t i=0u,n=0u;
+    while(text[i] && n<FX_TEXT_PAGE_UNITS-1u) {
+        uint32_t c=(uint8_t)text[i++],extra=0u;
+        if(c>=0xf0u){c&=7u;extra=3u;}
+        else if(c>=0xe0u){c&=15u;extra=2u;}
+        else if(c>=0xc0u){c&=31u;extra=1u;}
+        uint32_t trunc=0u;
+        for(uint32_t j=0u;j<extra;++j){uint8_t b=(uint8_t)text[i];if(!b){trunc=1u;break;}++i;c=(c<<6)|(b&63u);}
+        if(trunc)break;
+        if(c>=0x10000u){if(n+2u>FX_TEXT_PAGE_UNITS-1u)break;c-=0x10000u;r->display[n++]=(uint16_t)(0xd800u+(c>>10));r->display[n++]=(uint16_t)(0xdc00u+(c&1023u));}
+        else r->display[n++]=(uint16_t)c;
+    }
+    r->display[n]=0u;
 }
 int fx_native_ui_reader_current(const FxNativeUi *u){return u && u->reader && u->reader->opened;}
 void fx_native_ui_reader_close(FxNativeUi *u) {

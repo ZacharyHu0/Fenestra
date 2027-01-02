@@ -18,6 +18,9 @@ extern uint32_t fx_card_port_nvm_status(int clearing);
 __attribute__((weak)) void fx_port_dir_snapshot_capture(FxPortState *s);
 __attribute__((weak)) void fx_port_dir_snapshot_free(FxPortState *s);
 __attribute__((weak)) void fx_startup_files_clear_dir_hint(const FxStartupIO *io);
+extern __attribute__((weak)) void fxi_zf_c301_poll_capture_state_settle(void);
+extern __attribute__((weak)) void fxi_loader_step_disarm_settled(FxPortState *s, FxStartupService *startup, int card_mounted);
+extern __attribute__((weak)) void fx_rtos_revoke(void);
 extern __attribute__((weak)) FxLoadTiming *fx_port_core_load_timing(FxPortState *s);
 __attribute__((weak)) FxPortBootPlan *fx_port_boot_plan_begin(FxPortState *s, uint32_t *early_out, uint32_t *deferred_out);
 __attribute__((weak)) int fx_port_boot_plan_run_early(FxPortState *s, FxPortBootPlan *plan);
@@ -59,6 +62,13 @@ static void loader_step_nvm_and_settle(FxPortState *s, FxStartupService *startup
         }
     }
 #endif
+#if defined(FX_UNIVERSAL_CORE) || defined(FX_CARD_PORT_INPUTS)
+    if (atomic_load_explicit(&s->boot_settled, memory_order_acquire) &&
+        !fx_startup_service_shutting_down(startup)) {
+        if (fxi_zf_c301_poll_capture_state_settle) fxi_zf_c301_poll_capture_state_settle();
+        if (fxi_loader_step_disarm_settled) fxi_loader_step_disarm_settled(s, startup, card_mounted);
+    }
+#endif
     if (!atomic_load_explicit(&s->boot_settled, memory_order_relaxed)) {
         uint32_t cur_phase = atomic_load_explicit(&startup->phase, memory_order_acquire);
         if (cur_phase == FX_STARTUP_READY || cur_phase == FX_STARTUP_RUNNING ||
@@ -83,13 +93,15 @@ static int loader_step_modules(FxPortState *s, FxStartupService *startup) {
     uint32_t res_period = lw->period_ms ? lw->period_ms : 10u;
     int loop_yield = 0;
     fx_port_slot_read_enter(s);
-    for (uint32_t i = 0u; i < count; ++i) {
+    for (uint32_t idx = 0u; idx < count; ++idx) {
+        uint32_t i = shutting_now ? (count - 1u - idx) : idx;
         FxResident *res = fx_port_slot_resident(s, i);
         if (res && fx_resident_step(res, now_ms, res_period, shutting_now,
                                     hz_cnt ? fx_platform_pulse : 0, fx_native_scene_poll, fx_native_module_fault))
             loop_yield = 1;
     }
-    for (uint32_t i = 0u; i < count; ++i) {
+    for (uint32_t idx = 0u; idx < count; ++idx) {
+        uint32_t i = shutting_now ? (count - 1u - idx) : idx;
         FxPortModuleWorker *w = fx_port_slot_worker(s, i);
         if (w) {
             if (shutting_now) fx_port_worker_shutdown(w);
@@ -425,6 +437,7 @@ static void handle_shutdown_event(void) {
 #endif
     FxPortState *s = fx_port_state();
     if (!s) return;
+    if (fx_rtos_revoke) fx_rtos_revoke();
     FxStartupService *startup = fx_port_core_startup(s);
     uint32_t ep = fx_startup_service_begin_shutdown(startup);
     signal_boot_ready(s);

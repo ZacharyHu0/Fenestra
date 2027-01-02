@@ -302,7 +302,10 @@ static int build_core_and_setup(FxPortState *s, const FxPortHal *hal, const FxPo
     for (uint32_t r = 0u; r < 2u; ++r) {
         s->rows[r] = rows[b->setup_template_row_index];
         s->rows[r].word[0] = tb + r;
+        s->rows[r].word[1] = 0xffffu;
         s->rows[r].word[2] = 65535u;
+        s->rows[r].word[4] = (s->rows[r].word[4] & ~UINT32_C(0x225d)) | UINT32_C(0x40);
+        s->rows[r].word[5] = 0xffffu;
         s->rows[r].word[6] = r ? hal->menu.setup_row_id_wonder : hal->menu.setup_row_id_fenestra;
         if (fx_native_menu_link(s->entry_events[r], profile.navigation, profile.terminal,
                                 profile.select_events, link_act,

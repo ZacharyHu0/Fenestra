@@ -336,7 +336,46 @@ typedef struct {
     uintptr_t control_alias;
     uint8_t core_abi[32];
     uint64_t read_start_tick;
+    uint32_t port_capacity;
 } CoreLoad;
+
+typedef struct {
+    uint32_t magic;       /* 0x31425046 "FPB1", little endian */
+    uint32_t port_offset; /* 4096-aligned offset from boot->image_base */
+    uint32_t port_bytes;  /* exact P_<TAG6>.BIN file size */
+    uint32_t port_cap;    /* 4096-aligned reserved bytes at [port_offset..+port_cap) */
+} FxiFpb1Header;
+
+#define FXI_FPB1_MAGIC UINT32_C(0x31425046)
+
+static FxResult stage_and_relocate_port(const CoreLoad *load, const void *data,
+                                        const FxCorePort *hdr, uint32_t file_data,
+                                        uint32_t total_mem, void **raw_out,
+                                        uintptr_t *base_out) {
+    *raw_out = 0;
+    *base_out = 0u;
+    if (load->port_capacity != 0u) {
+        if (total_mem > load->port_capacity || ((uintptr_t)data & 4095u) != 0u)
+            return FX_BOUNDS;
+        uintptr_t base = (uintptr_t)data;
+        FxResult r = fx_card_pie_relocate((uint8_t *)base, file_data, (uint64_t)base,
+                                          (const uint8_t *)base + hdr->reloc_offset, hdr->reloc_count);
+        if (r == FX_OK && total_mem > file_data)
+            memset((void *)(base + file_data), 0, total_mem - file_data);
+        *base_out = base;
+        return r;
+    }
+    void *raw = load->boot->io->allocate(load->boot->io->context, total_mem + 4095u);
+    if (!raw) return FX_BUDGET;
+    uintptr_t base = ((uintptr_t)raw + 4095u) & ~(uintptr_t)4095u;
+    memcpy((void *)base, data, file_data);
+    if (total_mem > file_data) memset((void *)(base + file_data), 0, total_mem - file_data);
+    FxResult r = fx_card_pie_relocate((uint8_t *)base, file_data, (uint64_t)base,
+                                      (const uint8_t *)data + hdr->reloc_offset, hdr->reloc_count);
+    *raw_out = raw;
+    *base_out = base;
+    return r;
+}
 
 static FxResult publish(void *context, const void *data, uint32_t bytes) {
     const CoreLoad *load = context;
@@ -351,14 +390,13 @@ static FxResult publish(void *context, const void *data, uint32_t bytes) {
     uint32_t file_data = hdr.rx_bytes + hdr.rw_file_bytes;
 
     record_boot_status(load->control_alias, FX_BOOT_STAGE_PORT_COPY, FX_OK);
-    void *raw = load->boot->io->allocate(load->boot->io->context, total_mem + 4095u);
-    if (!raw) { record_boot_status(load->control_alias, FX_BOOT_STAGE_PORT_COPY, FX_BUDGET); return FX_BUDGET; }
-    uintptr_t port_base = ((uintptr_t)raw + 4095u) & ~(uintptr_t)4095u;
-    memcpy((void *)port_base, data, file_data);
-    if (total_mem > file_data) memset((void *)(port_base + file_data), 0, total_mem - file_data);
-
-    result = fx_card_pie_relocate((uint8_t *)port_base, file_data, (uint64_t)port_base,
-                                  (const uint8_t *)data + hdr.reloc_offset, hdr.reloc_count);
+    void *raw = 0;
+    uintptr_t port_base = 0u;
+    result = stage_and_relocate_port(load, data, &hdr, file_data, total_mem, &raw, &port_base);
+    if (result == FX_BUDGET || (load->port_capacity != 0u && result == FX_BOUNDS)) {
+        record_boot_status(load->control_alias, FX_BOOT_STAGE_PORT_COPY, result);
+        return result;
+    }
     if (result == FX_OK && hdr.core_import_count) {
         result = fx_core_port_resolve_iat(
             fx_core_exports, fx_core_export_count,
@@ -369,7 +407,7 @@ static FxResult publish(void *context, const void *data, uint32_t bytes) {
     if (result == FX_OK && !validate_live_port(port_base, hdr.rx_bytes, total_mem))
         result = FX_INTEGRITY;
     if (result != FX_OK) {
-        load->boot->io->release(load->boot->io->context, raw);
+        if (raw) load->boot->io->release(load->boot->io->context, raw);
         record_boot_status(load->control_alias, FX_BOOT_STAGE_PORT_VALIDATE, result);
         return result;
     }
@@ -424,6 +462,39 @@ static FxResult publish(void *context, const void *data, uint32_t bytes) {
     if (result != FX_OK) { record_boot_status(load->control_alias, FX_BOOT_STAGE_PORT_ATTACH, result); return result; }
     record_boot_status(load->control_alias, FX_BOOT_STAGE_COMPLETE, FX_OK);
     return FX_OK;
+}
+
+static int fxi_fpb1_parse(const FxCardPayloadBoot *boot, FxiFpb1Header *out) {
+    if (!boot || !out || !boot->header_extra ||
+        boot->header_extra_bytes < FX_CARD_PIE_HEADER_BYTES + (uint32_t)sizeof(FxiFpb1Header))
+        return 0;
+    FxiFpb1Header h;
+    memcpy(&h, (const uint8_t *)boot->header_extra + FX_CARD_PIE_HEADER_BYTES, sizeof(h));
+    if (h.magic != FXI_FPB1_MAGIC) return 0;
+    if ((h.port_offset & 4095u) || (h.port_cap & 4095u) || h.port_cap < 4096u ||
+        h.port_offset < boot->image_rx_bytes ||
+        h.port_offset > boot->image_mem_bytes ||
+        h.port_cap > boot->image_mem_bytes - h.port_offset ||
+        h.port_bytes < (uint32_t)sizeof(FxCorePort) + 8u ||
+        h.port_bytes > h.port_cap)
+        return -1;
+    *out = h;
+    return 1;
+}
+
+static FxResult fxi_load_port(CoreLoad *load, const char *path) {
+    const FxCardPayloadBoot *boot = load->boot;
+    FxiFpb1Header fpb1;
+    int has_fpb1 = fxi_fpb1_parse(boot, &fpb1);
+    if (has_fpb1 < 0) return FX_INTEGRITY;
+    if (has_fpb1 == 1) {
+        fx_runtime_bounds.core_rw_end = (uintptr_t)boot->image_base + fpb1.port_offset;
+        load->port_capacity = fpb1.port_cap;
+        const void *embedded = (const void *)((uintptr_t)boot->image_base + fpb1.port_offset);
+        return publish(load, embedded, fpb1.port_bytes);
+    }
+    return fxi_zf_boot_read(boot, path, sizeof(FxCorePort) + 8u, FX_CARD_READ_MAX,
+                            25u, 5000u, publish, load);
 }
 
 void fx_universal_core_start(const FxCardPayloadBoot *boot) {
@@ -482,11 +553,10 @@ void fx_universal_core_start(const FxCardPayloadBoot *boot) {
         path[end++] = *p;
     }
     memcpy(path + end, ".BIN", sizeof(".BIN"));
-    CoreLoad load = {.boot = boot, .control_alias = control_alias, .read_start_tick = fx_load_ticks_now()};
+    CoreLoad load = {.boot = boot, .control_alias = control_alias, .read_start_tick = fx_load_ticks_now(), .port_capacity = 0u};
     fx_core_port_abi_digest(load.core_abi);
     record_boot_status(control_alias, FX_BOOT_STAGE_PORT_READ, FX_OK);
-    FxResult result = fxi_zf_boot_read(boot, path, sizeof(FxCorePort) + 8u, FX_CARD_READ_MAX,
-                                      25u, 5000u, publish, &load);
+    FxResult result = fxi_load_port(&load, path);
     if (result != FX_OK && atomic_load_explicit(
             (const _Atomic uint32_t *)(control_ro + 20u), memory_order_acquire)
             == FX_BOOT_STAGE_PORT_READ) {
