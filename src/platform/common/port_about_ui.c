@@ -1,5 +1,6 @@
 #include "port_state.h"
 #include "fenestra_memory.h"
+#include "port_about_lang.h"
 
 /* Core Fenestra Contributors easter egg: NULL by default (opens Contributors list).
  * Standalone NOR-embedded XIP builds forbid .data/.bss, so store inside heap
@@ -109,7 +110,7 @@ static uint32_t about_select(uint32_t kind) {
     if (!ab || !b) return 0u;
     FxPortAboutInfo pa = b->about;
     if (!pa.route_count && svc && svc->install) pa.route_count = svc->install->route_count;
-    fx_about_select_doc_v4(ab, kind, b->model, b->version, b->record_identity, &pa);
+    fxi_about_select_doc_v4_lang(ab, kind, b->model, b->version, b->record_identity, &pa, fxi_ui_lang_or_en());
     return 1u;
 }
 

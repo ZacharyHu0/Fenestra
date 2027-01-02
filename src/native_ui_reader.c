@@ -1,6 +1,7 @@
 #include "fenestra_native_ui_reader.h"
 #include "fenestra_native_ui_callbacks.h"
 #include "fenestra_memory.h"
+#include "internal/ui_lang_internal.h"
 const uint32_t fx_native_ui_reader_metadata[]={0x46585244u,1u,offsetof(FxNativeUi,reader),
     offsetof(FxNativeUiReader,opened),offsetof(FxNativeUiReader,pending),offsetof(FxNativeUiReader,offset),
     offsetof(FxNativeUiReader,next),offsetof(FxNativeUiReader,ready),offsetof(FxNativeUiReader,result),
@@ -24,8 +25,19 @@ static void release(FxNativeUi *u,void *memory,uint32_t bytes) {
     else if(memory)fx_allocation_observe(u->observer,bytes,FX_ALLOC_PUBLISHED);
 }
 static void message(FxNativeUiReader *r,const char *text) {
-    uint32_t n=0;while(text[n] && n<FX_TEXT_PAGE_UNITS-1u){r->display[n]=(uint8_t)text[n];++n;}
-    r->display[n]=0;
+    uint32_t i=0u,n=0u;
+    while(text[i] && n<FX_TEXT_PAGE_UNITS-1u) {
+        uint32_t c=(uint8_t)text[i++],extra=0u;
+        if(c>=0xf0u){c&=7u;extra=3u;}
+        else if(c>=0xe0u){c&=15u;extra=2u;}
+        else if(c>=0xc0u){c&=31u;extra=1u;}
+        uint32_t trunc=0u;
+        for(uint32_t j=0u;j<extra;++j){uint8_t b=(uint8_t)text[i];if(!b){trunc=1u;break;}++i;c=(c<<6)|(b&63u);}
+        if(trunc)break;
+        if(c>=0x10000u){if(n+2u>FX_TEXT_PAGE_UNITS-1u)break;c-=0x10000u;r->display[n++]=(uint16_t)(0xd800u+(c>>10));r->display[n++]=(uint16_t)(0xdc00u+(c&1023u));}
+        else r->display[n++]=(uint16_t)c;
+    }
+    r->display[n]=0u;
 }
 int fx_native_ui_reader_current(const FxNativeUi *u){return u && u->reader && u->reader->opened;}
 void fx_native_ui_reader_close(FxNativeUi *u) {
@@ -46,7 +58,10 @@ FxResult fx_native_ui_reader_begin(FxNativeUi *u) {
     r->result=fx_ui_document_acquire(u->owner,u->controls[u->editing].id,&r->document);
     if(r->result!=FX_OK && r->result!=FX_EMPTY)return r->result;
     r->version=fx_ui_document_version(r->document);r->bytes=fx_ui_document_bytes(r->document);
-    message(r,r->document?"Loading...":"Document not published");r->pending=1u;
+    static const char *const ld[3]={"加载中...","載入中...","Loading..."};
+    static const char *const ms[3]={"无内容","無內容","Document not published"};
+    uint32_t li=fxi_ui_lang_or_en();
+    message(r,r->document?ld[li]:ms[li]);r->pending=1u;
     return FX_OK;
 }
 int fx_native_ui_reader_enabled(const FxNativeUi *u,uint32_t option) {
@@ -96,18 +111,23 @@ FxResult fx_native_ui_reader_refresh(FxNativeUi *u,uint32_t *changed) {
                 FxReaderHistory *entry=allocate(u,(uint32_t)sizeof(*entry));
                 if(!entry) {
                     r->retry_pending=r->pending;r->pending=0u;r->ready=1u;r->result=FX_BUDGET;
-                    message(r,"UI unavailable; select Retry");
-                    static const uint16_t retry[]=u"Retry";memset(u->option_text[1],0,sizeof(u->option_text[1]));
-                    memcpy(u->option_text[1],retry,sizeof(retry));
+                    static const char *const ua[3]={"UI 菜单不可用; 请选择重试","UI 資源不可用; 請選擇重試","UI unavailable; select Retry"};
+                    static const uint16_t rt_cn[]=u"重试", rt_tw[]=u"重試", rt_en[]=u"Retry";
+                    static const struct { const uint16_t *p; uint32_t b; } rt[3]={{rt_cn,sizeof(rt_cn)},{rt_tw,sizeof(rt_tw)},{rt_en,sizeof(rt_en)}};
+                    uint32_t li=fxi_ui_lang_or_en();
+                    message(r,ua[li]);memset(u->option_text[1],0,sizeof(u->option_text[1]));
+                    memcpy(u->option_text[1],rt[li].p,rt[li].b);
                     *changed=FX_NATIVE_UI_TITLE|(3u<<FX_UI_CONTROLS);return FX_OK;
                 }
                 *entry=(FxReaderHistory){r->history,r->offset};r->history=entry;
             } else if(r->pending==3u){FxReaderHistory *entry=r->history;r->history=entry->previous;release(u,entry,(uint32_t)sizeof(*entry));}
             memcpy(r->display,r->work.text,(r->work.units+1u)*sizeof(uint16_t));r->offset=offset;r->next=r->work.next;
-            r->retry_pending=0u;static const uint16_t next[]=u"Next";
-            memset(u->option_text[1],0,sizeof(u->option_text[1]));memcpy(u->option_text[1],next,sizeof(next));
+            static const uint16_t nx_cn[]=u"下一页", nx_tw[]=u"下一頁", nx_en[]=u"Next";
+            static const struct { const uint16_t *p; uint32_t b; } nx[3]={{nx_cn,sizeof(nx_cn)},{nx_tw,sizeof(nx_tw)},{nx_en,sizeof(nx_en)}};
+            uint32_t li=fxi_ui_lang_or_en();
+            r->retry_pending=0u;memset(u->option_text[1],0,sizeof(u->option_text[1]));memcpy(u->option_text[1],nx[li].p,nx[li].b);
         } else if(result==FX_BUSY)return result;
-        else message(r,"Cannot lay out document");
+        else { static const char *const cl[3]={"无法显示","無法顯示","Cannot lay out document"}; message(r,cl[fxi_ui_lang_or_en()]); }
         r->result=result;
     }
     r->pending=0;r->ready=1u;

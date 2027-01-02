@@ -18,6 +18,8 @@ extern uint32_t fx_card_port_nvm_status(int clearing);
 __attribute__((weak)) void fx_port_dir_snapshot_capture(FxPortState *s);
 __attribute__((weak)) void fx_port_dir_snapshot_free(FxPortState *s);
 __attribute__((weak)) void fx_startup_files_clear_dir_hint(const FxStartupIO *io);
+extern __attribute__((weak)) void fxi_dev_on_loader_tick(FxPortState *s, int card_mounted, int shutting_down);
+extern __attribute__((weak)) void fxi_dev_on_shutdown_cancel(FxPortState *s);
 extern __attribute__((weak)) FxLoadTiming *fx_port_core_load_timing(FxPortState *s);
 __attribute__((weak)) FxPortBootPlan *fx_port_boot_plan_begin(FxPortState *s, uint32_t *early_out, uint32_t *deferred_out);
 __attribute__((weak)) int fx_port_boot_plan_run_early(FxPortState *s, FxPortBootPlan *plan);
@@ -307,6 +309,7 @@ static void loader(void *context) {
         if (!skip_tick) fx_startup_service_tick(startup);
         if (loader_park_if_stopped(startup, lw, loop_ticket)) continue;
         loader_step_nvm_and_settle(s, startup, card_mounted);
+        if (fxi_dev_on_loader_tick) fxi_dev_on_loader_tick(s, card_mounted, fx_startup_service_shutting_down(startup));
         if (!atomic_load_explicit(&s->menu_attached, memory_order_acquire) &&
             !fx_startup_service_shutting_down(startup))
             fx_port_try_install_menu();
@@ -453,6 +456,7 @@ static void handle_shutdown_cancel_event(void) {
     /* R96-97: resume already-opened Module Manager on SHUTDOWN_CANCEL. */
     FxNativeModules *m = atomic_load_explicit(&s->management, memory_order_acquire);
     if (m) fx_module_manager_resume(&m->manager);
+    if (fxi_dev_on_shutdown_cancel) fxi_dev_on_shutdown_cancel(s);
     FxWorkerWait *lw = fx_port_core_loader_wait(s);
     if (lw && atomic_load_explicit(&lw->initialized, memory_order_acquire) == 1u) fx_worker_wait_signal(lw);
 }
