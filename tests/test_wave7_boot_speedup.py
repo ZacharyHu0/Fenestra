@@ -692,6 +692,7 @@ static FxPortServicesV4 g_svc;
 const FxPortServicesV4 *fx_core_services(void) { return &g_svc; }
 FxResult fx_port_card_port_attach(void) { return FX_OK; }
 FxResult fxi_card_port_xip_swap_mmu_page_spec(const FxPortInstallSpec *s, uintptr_t p) { (void)s;(void)p; return FX_OK; }
+FxResult fxi_card_port_xip_swap_into(const FxPortInstallSpec *s, uintptr_t p, uintptr_t i) { (void)s;(void)p;(void)i; return FX_CAPABILITY; }
 extern FxResult fx_card_port_install(const FxCardPayloadBoot *boot);
 
 uint32_t run_w71_xip_slab(void) {

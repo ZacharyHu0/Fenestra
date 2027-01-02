@@ -1161,6 +1161,9 @@ FxResult fx_port_card_port_attach(void) { return g_attach_hook_rc; }
 FxResult fxi_card_port_xip_swap_mmu_page_spec(const FxPortInstallSpec *spec, uintptr_t page) {
     (void)spec; (void)page; ++g_xip_swap_calls; return g_xip_swap_rc;
 }
+FxResult fxi_card_port_xip_swap_into(const FxPortInstallSpec *spec, uintptr_t page, uintptr_t into) {
+    (void)spec; (void)page; (void)into; return FX_CAPABILITY;
+}
 
 static uint8_t g_fnb3_flat[4096 + 64];
 static uint8_t g_fnb3_pie[8192 + 128];

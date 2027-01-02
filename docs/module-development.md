@@ -137,6 +137,8 @@ The entry is invoked repeatedly during the module's lifetime. Use static storage
 
 `FX_OK` from `fx_sdk_submit` means local submission succeeded; inspect the reply's `result`. On `FX_BUSY`, retain state and retry later without duplicating non-idempotent work.
 
+On shutdown, `FX_EVENT_STOP` is delivered ahead of `fx_service_stop()`. If a client request is still in flight when the stop notice arrives, its reply may be discarded: drop/clear the pending `FxSdkClient` on the first `FX_EVENT_STOP` rather than waiting for the matching reply.
+
 ## Named interfaces, UI, and zero-copy pipelines
 
 - Open named interfaces with `fx_sdk_open(&client, api, "camera.display.scene", 1)` and check descriptor kind/version/ABI before use.

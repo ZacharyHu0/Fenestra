@@ -93,8 +93,8 @@
     },
     {
       "path": "docs/module-development.md",
-      "bytes": 19500,
-      "sha256": "1dd6babbf13b7b14bcaa38e26148d2a72329e362110b41871b6267828b005f58"
+      "bytes": 19780,
+      "sha256": "6d68a2b2eb8c7844910c5a726141cf2d573ce6de66e9979c3225209b06615495"
     },
     {
       "path": "docs/module-format.md",
@@ -1363,13 +1363,13 @@
     },
     {
       "path": "src/card_port_install.c",
-      "bytes": 34720,
-      "sha256": "47a821afeffd0d802297d724cdfc4b7b59acebde83b14368bff0d48d08d23cce"
+      "bytes": 35195,
+      "sha256": "bb8fc1a354ec45cee6af086fdf764a4f07485be63145056b6801da8d5394703d"
     },
     {
       "path": "src/card_port_xip.c",
-      "bytes": 14231,
-      "sha256": "098ea1fc37351b994da2ee6b4e6f91ab58be7c8bb2f987de5e619f43d650f9d0"
+      "bytes": 15469,
+      "sha256": "06841eaae06fe679c66464b759334ec1e06a96d918ac5335fe97913196e91b60"
     },
     {
       "path": "src/card_safe_format.c",
@@ -1873,8 +1873,8 @@
     },
     {
       "path": "src/platform/common/port_lifecycle.c",
-      "bytes": 24816,
-      "sha256": "7c74a3e0cd70b4c6dcfa08f245d44707bb54a46575b396cd3e211beaf8d19ec5"
+      "bytes": 27249,
+      "sha256": "ca79fd7aaee9e226fdf2c744f760dfc56d9fda5da8c7cd43e638766fb8ecdfef"
     },
     {
       "path": "src/platform/common/port_lifecycle_tier.c",
@@ -4003,8 +4003,8 @@
     },
     {
       "path": "tests/test_aarch64_core_and_frozen_loader_coverage.py",
-      "bytes": 85536,
-      "sha256": "4bb7c3cba3382aa810fd215d6a4df2bc122aefbaf714ddf611e9e2993569cafa"
+      "bytes": 85702,
+      "sha256": "f71c2c497ee52a8dc683b1527ed121b0457b0058a716de0f3f4ae99b8d9db248"
     },
     {
       "path": "tests/test_architecture_boundaries.py",
@@ -4028,8 +4028,8 @@
     },
     {
       "path": "tests/test_branch_and_mutant_closure.py",
-      "bytes": 184216,
-      "sha256": "d2e007f23eee5e53df27ac21c5240d6a4f8114959258eef13067cf27d7f851a4"
+      "bytes": 187414,
+      "sha256": "cfba71cdb2912d7c1d3683ca62c0fbfc942e7fe9c86bbb6136dd1dd42319a3b8"
     },
     {
       "path": "tests/test_camera_ports_and_profiles_exhaustive.py",
@@ -4108,8 +4108,8 @@
     },
     {
       "path": "tests/test_loader_lifecycle.py",
-      "bytes": 60394,
-      "sha256": "4f333c9076ce3cf04f317131654969ea5fd0e7fbc970d8787c445bb023411600"
+      "bytes": 68270,
+      "sha256": "7eeaddaac28cdcde3b0b401bab8be3561a0794c848b8673ea9524b978812e765"
     },
     {
       "path": "tests/test_locate_profile.py",
@@ -4483,8 +4483,8 @@
     },
     {
       "path": "tests/test_wave7_boot_speedup.py",
-      "bytes": 122517,
-      "sha256": "af4582c9ebac6fb8f2ad9ad9e5057f42ec103f11a92d39b0793ef55658a20019"
+      "bytes": 122659,
+      "sha256": "64e8dc33d87c3230175db101721df65797e3e5e646a47b3bdffe539f76ac6f8a"
     },
     {
       "path": "tests/test_wsl_sanitizers.py",

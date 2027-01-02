@@ -43,6 +43,8 @@ static uint32_t current_nvm_status(FxPortState *s) {
     return (uint32_t)fx_port_nvm_guard_active();
 }
 
+static uint32_t nvm_late_poll_ep, nvm_late_poll_stopped;
+
 static void loader_step_nvm_and_settle(FxPortState *s, FxStartupService *startup, int card_mounted) {
 #if defined(FX_UNIVERSAL_CORE) || defined(FX_CARD_PORT_INPUTS)
     const FxPortServicesV4 *svc = fx_core_services();
@@ -54,8 +56,19 @@ static void loader_step_nvm_and_settle(FxPortState *s, FxStartupService *startup
         }
         if (atomic_load_explicit(&s->nvm_guard_latched, memory_order_acquire) == 1u) {
             uint32_t sd_ep = atomic_load_explicit(&startup->shutdown_epoch, memory_order_acquire);
-            if (!fx_sd_is_active_word(sd_ep) && (!sd_ep || card_mounted))
+            if (!fx_sd_is_active_word(sd_ep) && (!sd_ep || card_mounted)) {
                 (void)fx_card_port_nvm_poll(0u, 0);
+            } else if (fx_sd_is_active_word(sd_ep) &&
+                       fx_startup_service_shutdown_completed(startup, sd_ep)) {
+                /* Stock firmware writes settings blocks after the shutdown-path forced
+                 * flush. Polling before any late write is a cheap dirty-count no-op;
+                 * a hard card error stops retries for this epoch. */
+                if (nvm_late_poll_ep != sd_ep) { nvm_late_poll_ep = sd_ep; nvm_late_poll_stopped = 0u; }
+                if (!nvm_late_poll_stopped) {
+                    int late_rc = fx_card_port_nvm_poll(0u, 1);
+                    if (late_rc != FX_OK && late_rc != FX_BUSY) nvm_late_poll_stopped = 1u;
+                }
+            }
         }
     }
 #endif
@@ -270,10 +283,39 @@ static int loader_boot_orchestrate(FxPortState *s, FxStartupService *startup, in
     return 1;
 }
 
+enum { FX_NVM_PARK_DRAIN_MS = 3000u, FX_NVM_PARK_DRAIN_MAX = 2048u, FX_NVM_PARK_DRAIN_TICKS = 10u }; static uint32_t nvm_park_drain_gen;
+
+/* Zf parks the loader as soon as shutdown completes, but stock writes settings
+ * blocks after that point. Drain late writes for a bounded window while the
+ * shutdown epoch is active; cancel, card unmount, or a hard error stops at once.
+ * The 3 s window is based on the 0.3-0.5 s emulator observation (unverified HW). */
+static void loader_park_drain_nvm(FxStartupService *startup, uint32_t ep) {
+#if defined(FX_UNIVERSAL_CORE) || defined(FX_CARD_PORT_INPUTS)
+    const FxPortServicesV4 *svc = fx_core_services(); FxPortState *s = fx_port_state();
+    if (!s || !svc || !svc->nvm || atomic_load_explicit(&s->nvm_guard_latched, memory_order_acquire) != 1u) return;
+    uint64_t hz = fx_load_frq_hz(), start = fx_load_ticks_now();
+    uint64_t span = hz >= 1000u ? (hz / 1000u) * FX_NVM_PARK_DRAIN_MS : 0u;
+    for (uint32_t polls = 0u; polls < FX_NVM_PARK_DRAIN_MAX; ++polls) {
+        if (!fx_sd_same_active(&startup->shutdown_epoch, ep) || !fx_card_port_card_mounted()) return;
+        int rc = fx_card_port_nvm_poll(0u, 1);
+        if (rc != FX_OK && rc != FX_BUSY) return;
+        uint64_t now = fx_load_ticks_now();
+        if (span && (now < start || now - start >= span)) return;
+        (void)fx_port_task_delay_ticks(FX_NVM_PARK_DRAIN_TICKS);
+    }
+#endif
+    (void)startup; (void)ep;
+}
+
 static int loader_park_if_stopped(FxStartupService *startup, FxWorkerWait *lw, uint64_t ticket) {
     if (!fx_port_has_option(FX_BOARD_PARK_ON_STOP)) return 0;
     uint32_t ep = atomic_load_explicit(&startup->shutdown_epoch, memory_order_acquire);
     if (!fx_sd_is_active_word(ep) || !fx_startup_service_shutdown_completed(startup, ep)) return 0;
+    uint32_t gen = fx_sd_gen(ep);
+    if (nvm_park_drain_gen != gen) {
+        nvm_park_drain_gen = gen; loader_park_drain_nvm(startup, ep);
+        if (!fx_sd_same_active(&startup->shutdown_epoch, ep)) return 0;
+    }
     /* Ticket predates the epoch read. A concurrent cancel either changes it
      * before the final check or leaves the RTOS event set. */
     uint32_t expired = 0u;
