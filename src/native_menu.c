@@ -34,6 +34,21 @@ FxResult fx_native_menu_build(FxNativeMenu *out, const FxNativeMenuProfile *p, u
                               const FxNativeEntry *entries, uint32_t count, const uintptr_t callbacks[5]) {
     return fx_native_menu_build_style(out,p,page,title,entries,count,callbacks,0);
 }
+static void init_menu_row(FxNativeRow *dst, const FxNativeRow *src,
+                          const FxNativeEntry *e, int styled) {
+    *dst = *src;
+    dst->word[0] = e->text;
+    if (!styled) {
+        dst->word[1] = 0xffffu;
+        dst->word[5] = 0xffffu;
+    }
+    dst->word[2] = 65535u;
+    dst->word[6] = e->row;
+    dst->word[4] =
+        (dst->word[4] & ~(styled ? UINT32_C(0x41) : UINT32_C(0x225d))) |
+        (e->submenu ? 0x40u : 0u) | e->value;
+}
+
 FxResult fx_native_menu_build_style(FxNativeMenu *out, const FxNativeMenuProfile *p, uint32_t page, uint32_t title,
                               const FxNativeEntry *entries, uint32_t count, const uintptr_t callbacks[5],
                               const FxNativeDialogStyle *style) {
@@ -71,12 +86,7 @@ FxResult fx_native_menu_build_style(FxNativeMenu *out, const FxNativeMenuProfile
     out->descriptor.count = (uint16_t)count;
     for (uint32_t r = 0; r < count; ++r) {
         const FxNativeEntry *e = &entries[r];
-        out->rows[r] = style?style->rows[r]:*p->row;
-        out->rows[r].word[0] = e->text;
-        out->rows[r].word[2] = 65535u;
-        out->rows[r].word[6] = e->row;
-        out->rows[r].word[4] =
-            (out->rows[r].word[4] & ~UINT32_C(0x41)) | (e->submenu ? 0x40u : 0u) | e->value;
+        init_menu_row(&out->rows[r], style ? &style->rows[r] : p->row, e, style != 0);
         memcpy(out->handlers[r], p->navigation, (n + 1u) * sizeof(FxNativeEvent));
         for (uint32_t j = 0; j <= n; ++j) {
             uint32_t event = (uint32_t)p->navigation[j].event & 65535u;

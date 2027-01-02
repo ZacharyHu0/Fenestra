@@ -1,5 +1,6 @@
 #include "fenestra_zf_stream.h"
 #include "fenestra_memory.h"
+#include "fxi_zf_dma_clean.h"
 #ifdef FX_ZF_STREAM_ENABLED
 enum { ZLINE=64u, ZSECTOR=512u, ZWINDOW=65536u, POOL_BYTES=ZWINDOW+2u*ZLINE };
 #ifdef FX_ZF_STREAM_TEST
@@ -137,6 +138,7 @@ static uint32_t zf_io_small_read(FxZfIo *io,int32_t fd,void *dst,uint32_t n,uint
 }
 static uint32_t zf_io_small_write(FxZfIo *io,int32_t fd,const void *src,uint32_t n,uint32_t *done) {
     if(io->limit && n>io->limit)n=io->limit;
+    fxi_zf_dma_clean_buf(src,n);
     uint32_t err=io->write(fd,src,n,done,0);
     if(*done>n){*done=0u;return err?err:1u;}
     return err;

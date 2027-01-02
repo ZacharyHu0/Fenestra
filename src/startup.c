@@ -195,8 +195,32 @@ FxResult fx_startup_arm(FxStartup *s,const FxStartupIO *io,uint64_t token) {
     s->error=FX_OK;return FX_OK;
 }
 void fx_startup_running(FxStartup *s) { if(s && s->phase==FX_STARTUP_ARMED)s->phase=FX_STARTUP_RUNNING; }
+/* Internal cross-TU helper (fxi_ prefix keeps it excluded from Core exports).
+ * Disarms our own B_<TAG6>.FLG once boot is proven healthy & settled so a
+ * later battery pull or hot card eject never locks the next boot in Safe mode. */
+FxResult fxi_startup_disarm_settled(FxStartup *s,const FxStartupIO *io) {
+    if(!s || !io_valid(io) || s->phase!=FX_STARTUP_RUNNING)return FX_STATE;
+    if(!s->owned)return FX_OK;
+    uint8_t readback[65];uint32_t bytes=0u;
+    FxResult r=io->read(io->context,FX_STARTUP_FLAG,readback,65u,&bytes);
+    if(r==FX_EMPTY){s->owned=0u;return FX_OK;}
+    if(r!=FX_OK)return r;
+    if(bytes!=64u || memcmp(readback,s->owned_record,64u)!=0)return FX_INTEGRITY;
+    r=io->remove(io->context,FX_STARTUP_FLAG);
+    if(r!=FX_OK)return r;
+    r=io->read(io->context,FX_STARTUP_FLAG,readback,65u,&bytes);
+    if(r!=FX_EMPTY)return (r==FX_OK)?FX_INTEGRITY:r;
+    s->owned=0u;
+    return FX_OK;
+}
 FxResult fx_startup_clean_shutdown(FxStartup *s,const FxStartupIO *io,int quiesced) {
-    if(!s || !io_valid(io) || !quiesced || !s->owned || s->phase!=FX_STARTUP_RUNNING)return FX_STATE;
+    if(!s || !io_valid(io) || !quiesced || s->phase!=FX_STARTUP_RUNNING)return FX_STATE;
+    if(!s->owned) {
+        if(!s->token)return FX_STATE;
+        s->phase=FX_STARTUP_STOPPED;
+        s->error=FX_OK;
+        return FX_OK;
+    }
     uint8_t readback[65];uint32_t bytes=0;FxResult r=io->read(io->context,FX_STARTUP_FLAG,readback,65u,&bytes);
     if(r!=FX_OK || bytes!=64u || memcmp(readback,s->owned_record,64u))return failure(s,r==FX_OK?FX_INTEGRITY:r);
     r=io->remove(io->context,FX_STARTUP_FLAG);if(r!=FX_OK)return failure(s,r);

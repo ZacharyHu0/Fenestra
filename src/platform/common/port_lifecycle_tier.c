@@ -391,8 +391,8 @@ void fx_port_lifecycle_try_reclaim_el1(FxPortState *s, uint32_t i, const char *i
 enum { FX_PORT_SNAP_MAX = 192u };
 struct FxPortDirSnapshot {
     FxModuleDirectoryEntry entries[FX_PORT_SNAP_MAX];
-    uint32_t count, startup_mask, index_fxc_bytes;
-    uint8_t valid, overflow, has_index_fxc, has_nvm_dir, has_loadord;
+    uint32_t count, startup_mask, index_fxc_bytes, bootpkg_bytes;
+    uint8_t valid, overflow, has_index_fxc, has_nvm_dir, has_loadord, has_bootpkg;
 };
 __attribute__((weak)) void fx_startup_files_set_dir_hint(const FxStartupIO *io, uint32_t present_mask);
 __attribute__((weak)) void fx_startup_files_clear_dir_hint(const FxStartupIO *io);
@@ -463,6 +463,7 @@ void fx_port_dir_snapshot_capture_io(FxPortState *s, const FxModuleDirectory *io
         for (uint32_t k = 0u; k < 3u; ++k)
             if (snames[k] && snap_ieq(item.name, snames[k])) sn->startup_mask |= (1u << k);
         if (snap_ieq(item.name, "INDEX.FXC")) { sn->has_index_fxc = 1u; sn->index_fxc_bytes = (uint32_t)item.bytes; }
+        if (snap_ieq(item.name, "BOOTPKG.BIN")) { sn->has_bootpkg = 1u; sn->bootpkg_bytes = (uint32_t)item.bytes; }
         if (snap_ieq(item.name, "loadord.txt")) sn->has_loadord = 1u;
         if (snap_keep_entry(&item)) {
             if (sn->count < FX_PORT_SNAP_MAX) sn->entries[sn->count++] = item;
@@ -482,6 +483,13 @@ void fx_port_dir_snapshot_capture_io(FxPortState *s, const FxModuleDirectory *io
 int fx_port_dir_snapshot_index_present(const FxPortState *s) {
     if (!s || !s->dir_snapshot || !s->dir_snapshot->valid) return -1;
     return s->dir_snapshot->has_index_fxc ? 1 : 0;
+}
+
+int fxi_port_dir_snapshot_bootpkg(const FxPortState *s, uint32_t *bytes_out, int *has_loadord_out) {
+    if (!s || !s->dir_snapshot || !s->dir_snapshot->valid) return -1;
+    if (bytes_out) *bytes_out = s->dir_snapshot->bootpkg_bytes;
+    if (has_loadord_out) *has_loadord_out = s->dir_snapshot->has_loadord ? 1 : 0;
+    return s->dir_snapshot->has_bootpkg ? 1 : 0;
 }
 
 typedef struct { const FxPortDirSnapshot *sn; const FxModuleDirectory *live; uint32_t pos; } SnapDirCtx;

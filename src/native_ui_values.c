@@ -323,7 +323,7 @@ static void refresh_update_legacy_routes(FxNativeUi *u, uint32_t count) {
                                           : kind == FX_UI_ACTION ? u->profile.stay : fx_native_ui_picker_id(u);
                 for (uint32_t row = 0; row < m->descriptor.count; ++row)
                     if (m->rows[row].word[6] == u->row_base + i)
-                        m->rows[row].word[4] = (m->rows[row].word[4] & ~UINT32_C(0x40)) |
+                        m->rows[row].word[4] = (m->rows[row].word[4] & ~UINT32_C(0x225c)) |
                                                (kind == FX_UI_ACTION ? 0u : 0x40u);
                 for (uint32_t e = 0; e < FX_NATIVE_EVENTS; ++e) {
                     uint32_t event = (uint32_t)m->handlers[i][e].event & 65535u;

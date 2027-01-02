@@ -58,11 +58,14 @@ int fx_safe_format_path_allowed_drive(const char *path, char boot_drive,
         return 0;
     if (has_dotdot_segment(path)) return 0;
     char deny_fx[16] = "A:\\FENESTRA";
+    char deny_lut[16] = "A:\\LUT";
     char deny_sp[16] = "A:\\SAPPLED.BIN";
     deny_fx[0] = drv;
+    deny_lut[0] = drv;
     deny_sp[0] = drv;
-    /* Explicit defense-in-depth deny list for Fenestra and AnyZCam loader files. */
-    if (ci_prefix_boundary(path, deny_fx) || ci_prefix_boundary(path, deny_sp))
+    /* Explicit defense-in-depth deny list for Fenestra, user LUTs, and AnyZCam loader files. */
+    if (ci_prefix_boundary(path, deny_fx) || ci_prefix_boundary(path, deny_lut) ||
+        ci_prefix_boundary(path, deny_sp))
         return 0;
     for (uint32_t i = 0u; i < count; ++i) {
         if (media_dirs[i] && ci_prefix_boundary(path, media_dirs[i]))
@@ -84,14 +87,40 @@ static int is_slot0_drive(const char *drive, char boot_drive) {
 }
 
 static int extract_entry_name(const uint8_t raw[0x220], char out[FX_SAFE_FORMAT_NAME_MAX]) {
-    /* 1. Prefer valid 8.3 SFN when present (deletes arbitrary FAT32 CJK/emoji/long names). */
+    /* 1. Prefer UTF-16LE LFN (up to 255 code units at raw[14..524)) when all
+     * code units are narrow PrFILE2-safe (0x20..0xFF, excluding DEL and slashes).
+     * On Nikon exFAT, dir_next synthesizes a truncated non-existent 8.3 string
+     * in raw[0..12] for >=13-char filenames (e.g. ._DSC_0001.JPG -> ._DSC_00.JPG),
+     * so decoding LFN first avoids ENOENT on exFAT while preserving exact names. */
+    size_t u16_len = 0u;
+    int lfn_ok = 1;
+    while (u16_len < 255u) {
+        uint16_t ch = (uint16_t)((uint16_t)raw[14u + u16_len * 2u] |
+                                 ((uint16_t)raw[15u + u16_len * 2u] << 8u));
+        if (!ch) break;
+        if (ch < 0x20u || ch == 0x7fu || ch == '\\' || ch == '/' || ch > 0xffu) {
+            lfn_ok = 0;
+            break;
+        }
+        ++u16_len;
+    }
+    if (lfn_ok && u16_len > 0u) {
+        uint16_t tail = (uint16_t)((uint16_t)raw[14u + u16_len * 2u] |
+                                   ((uint16_t)raw[15u + u16_len * 2u] << 8u));
+        if (tail == 0u) {
+            for (size_t i = 0u; i < u16_len; ++i) out[i] = (char)raw[14u + i * 2u];
+            out[u16_len] = '\0';
+            return 1;
+        }
+    }
+    /* 2. Fall back to valid ASCII 8.3 SFN when LFN is absent or contains >0xFF
+     * code units (deletes arbitrary FAT32 CJK/emoji/long names via ~1 SFN). */
     if (raw[0] != 0u) {
         size_t n = 0u;
         int sfn_ok = 1;
         while (n < 12u && raw[n]) {
             uint8_t c = raw[n];
-            /* Keep SFN strictly ASCII so OEM codepage bytes (>=0x80) fall back
-             * to the unambiguous Unicode UTF-16LE LFN at raw[14..524). */
+            /* Keep SFN strictly ASCII so OEM codepage bytes (>=0x80) never mis-decode. */
             if (c < 0x20u || c >= 0x7fu || c == '\\' || c == '/') {
                 sfn_ok = 0;
                 break;
@@ -103,28 +132,7 @@ static int extract_entry_name(const uint8_t raw[0x220], char out[FX_SAFE_FORMAT_
             return 1;
         }
     }
-    /* 2. Decode UTF-16LE LFN (up to 255 code units at raw[14..524)).
-     * On Nikon PrFILE2 (SL-03 disassembly, narrow API), unlink/rmdir zero-extend
-     * bytes 0x80..0xFF as Latin-1 (U+0080..U+00FF); emit single-byte Latin-1
-     * when all code units <= 0xFF and fail closed (return 0) on any > 0xFF code
-     * unit (including CJK/emoji/surrogates) until a wide PrFILE2 API is bound. */
-    size_t u16_len = 0u;
-    while (u16_len < 255u) {
-        uint16_t ch = (uint16_t)((uint16_t)raw[14u + u16_len * 2u] |
-                                 ((uint16_t)raw[15u + u16_len * 2u] << 8u));
-        if (!ch) break;
-        if (ch < 0x20u || ch == 0x7fu || ch == '\\' || ch == '/' || ch > 0xffu) return 0;
-        ++u16_len;
-    }
-    if (!u16_len) return 0;
-    uint16_t tail = (uint16_t)((uint16_t)raw[14u + u16_len * 2u] |
-                               ((uint16_t)raw[15u + u16_len * 2u] << 8u));
-    if (tail != 0u) return 0;
-    for (size_t i = 0u; i < u16_len; ++i) {
-        out[i] = (char)raw[14u + i * 2u];
-    }
-    out[u16_len] = '\0';
-    return 1;
+    return 0;
 }
 
 static int join_path(char out[FX_SAFE_FORMAT_PATH_MAX], const char *dir, const char *name) {
@@ -391,6 +399,74 @@ static uint32_t clear_tree(const FxSafeFormatIO *io, SafeFormatWork *w, char drv
     return 0u;
 }
 
+static uint32_t prescan_dir_once(const FxSafeFormatIO *io, SafeFormatWork *w, char drv,
+                                 uint32_t skip, int *descend_out) {
+    *descend_out = 0;
+    int32_t fd = -1;
+    uint32_t r = io->dir_open(w->cur_path, &fd);
+    if (r == FX_SAFE_FORMAT_MISSING) return 0u;
+    if (r != 0u || fd < 0) return r ? r : FX_SAFE_FORMAT_ERROR;
+    uint32_t seen_dirs = 0u, scan_err = 0u;
+    for (uint32_t scans = 1u; scans <= FX_SAFE_FORMAT_SCAN_LIMIT; ++scans) {
+        memset(w->raw, 0, sizeof(w->raw));
+        r = io->dir_next(fd, w->raw);
+        if (r == FX_SAFE_FORMAT_DIR_END) break;
+        if (r != 0u) { scan_err = r; break; }
+        uint8_t attr = w->raw[0x20e];
+        if (attr & 0x08u) continue;
+        if (!extract_entry_name(w->raw, w->name_buf)) { scan_err = FX_SAFE_FORMAT_ERROR; break; }
+        if (w->name_buf[0] == '.' && (w->name_buf[1] == '\0' || (w->name_buf[1] == '.' && w->name_buf[2] == '\0')))
+            continue;
+        if (!join_path(w->scratch, w->cur_path, w->name_buf) ||
+            !fx_safe_format_path_allowed_drive(w->scratch, drv, io->media_dirs, io->media_dir_count)) {
+            scan_err = FX_SAFE_FORMAT_ERROR;
+            break;
+        }
+        if ((attr & 0x10u) && seen_dirs++ == skip) {
+            memcpy(w->child_dir, w->name_buf, sizeof(w->child_dir));
+            *descend_out = 1;
+            break;
+        }
+    }
+    uint32_t cr = io->dir_close(fd);
+    return scan_err ? scan_err : cr;
+}
+
+static uint32_t prescan_tree(const FxSafeFormatIO *io, SafeFormatWork *w, char drv, const char *root) {
+    uint32_t rlen = 0u;
+    while (root[rlen]) {
+        if (rlen + 1u >= FX_SAFE_FORMAT_PATH_MAX) return FX_SAFE_FORMAT_ERROR;
+        w->cur_path[rlen] = root[rlen];
+        ++rlen;
+    }
+    w->cur_path[rlen] = '\0';
+    uint32_t dir_skip[FX_SAFE_FORMAT_MAX_DEPTH];
+    memset(dir_skip, 0, sizeof(dir_skip));
+    w->dir_len[0] = (uint16_t)rlen;
+    uint32_t depth = 1u;
+    while (depth > 0u) {
+        int descend = 0;
+        uint32_t r = prescan_dir_once(io, w, drv, dir_skip[depth - 1u], &descend);
+        if (r != 0u) return r;
+        if (descend) {
+            if (depth >= FX_SAFE_FORMAT_MAX_DEPTH) return FX_SAFE_FORMAT_ERROR;
+            if (!join_path(w->scratch, w->cur_path, w->child_dir)) return FX_SAFE_FORMAT_ERROR;
+            uint32_t plen = 0u;
+            while (plen < FX_SAFE_FORMAT_PATH_MAX && w->scratch[plen]) ++plen;
+            if (plen >= FX_SAFE_FORMAT_PATH_MAX) return FX_SAFE_FORMAT_ERROR;
+            memcpy(w->cur_path, w->scratch, plen + 1u);
+            w->dir_len[depth] = (uint16_t)plen;
+            dir_skip[depth - 1u]++;
+            dir_skip[depth] = 0u;
+            ++depth;
+        } else {
+            --depth;
+            if (depth > 0u) w->cur_path[w->dir_len[depth - 1u]] = '\0';
+        }
+    }
+    return 0u;
+}
+
 int fx_safe_format_handle(const FxSafeFormatIO *io, const char *drive, uint32_t *status_out) {
     if (!io || !status_out) return 0;
     char drv = normalize_drive(io->boot_drive);
@@ -428,7 +504,13 @@ int fx_safe_format_handle(const FxSafeFormatIO *io, const char *drive, uint32_t 
     }
     memset(w, 0, sizeof(*w));
     uint32_t status = 0u;
+    /* Read-only pre-scan across media dirs so an unextractable name fails before deleting. */
     for (uint32_t i = 0u; i < io->media_dir_count; ++i) {
+        if (!io->media_dirs[i]) continue;
+        uint32_t pr = prescan_tree(io, w, drv, io->media_dirs[i]);
+        if (pr != 0u) { status = pr; break; }
+    }
+    for (uint32_t i = 0u; status == 0u && i < io->media_dir_count; ++i) {
         const char *dir = io->media_dirs[i];
         if (!dir) continue;
         int is_dcim = is_dcim_root(dir, dcim_dir);

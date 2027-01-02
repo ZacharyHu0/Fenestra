@@ -1,6 +1,7 @@
 #ifndef FENESTRA_PORT_HAL_H
 #define FENESTRA_PORT_HAL_H
 #include "fenestra_port_services.h"
+#include "fxi_zf_dma_clean.h"
 
 typedef struct FxPortState FxPortState;
 
@@ -214,6 +215,7 @@ static inline uint32_t fx_port_card_write_capped(int32_t fd, const void *data, u
     *done = 0u;
     if (!b || !b->card_write) return 1u;
     uint32_t room = b->card_read_max && bytes > b->card_read_max ? b->card_read_max : bytes;
+    fxi_zf_dma_clean_buf(data, room);
     uint32_t err = ((uint32_t (*)(int32_t, const void *, uint32_t, uint32_t *, void *))b->card_write)(
         fd, data, room, done, arg);
     if (*done > room && !err) return 1u;

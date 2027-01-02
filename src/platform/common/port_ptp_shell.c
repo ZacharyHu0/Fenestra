@@ -1,5 +1,6 @@
 #include "port_state.h"
 #include "fenestra_memory.h"
+#include "fxi_zf_dma_clean.h"
 extern __attribute__((weak)) FxLoadTiming *fx_port_core_load_timing(FxPortState *s);
 
 #if defined(__aarch64__)
@@ -15,6 +16,13 @@ static uint64_t ptp_now_ms(void) { return 0u; }
 
 static int32_t sf_card_open(const char *path, uint32_t flags, uint32_t attr) {
     return fx_port_card_open(path, flags, attr);
+}
+
+static uint32_t sf_card_write(int32_t fd, const void *buf, uint32_t len, uint32_t *done, void *arg) {
+    const FxPortBoardProfile *b = fx_port_board();
+    if (!b || !b->card_write) { if (done) *done = 0u; return 1u; }
+    fxi_zf_dma_clean_buf(buf, len);
+    return FX_PORT_FN(b->card_write, uint32_t (*)(int32_t, const void *, uint32_t, uint32_t *, void *))(fd, buf, len, done, arg);
 }
 
 static uint32_t sf_card_unlink(const char *path) {
@@ -33,7 +41,7 @@ const FxStartupFileProfile *fx_port_startup_file_profile(FxPortState *s) {
     *p = (FxStartupFileProfile){
         sf_card_open,
         FX_PORT_FN(b->card_read, uint32_t (*)(int32_t, void *, uint32_t, uint32_t *)),
-        FX_PORT_FN(b->card_write, uint32_t (*)(int32_t, const void *, uint32_t, uint32_t *, void *)),
+        sf_card_write,
         FX_PORT_FN(b->card_close, uint32_t (*)(int32_t)),
         sf_card_unlink,
         {b->boot_flag_path, b->startup_slot0_path, b->startup_slot1_path},
@@ -91,6 +99,11 @@ static void ptp_ensure_buffers_impl(FxPortState *s, int wait) {
         return;
     }
     uint32_t max_pay = ptp_ext_max_payload();
+    /* Chunk-limited boards (e.g. Nikon Zf, card_read_max==511) have a smaller
+     * Pool 0 general heap; cap at 64 KiB (192 KiB vs 768 KiB) to save 576 KiB. */
+    const FxPortBoardProfile *b = fx_port_board();
+    if (b && b->card_read_max && b->card_read_max < 4096u && max_pay > 65536u)
+        max_pay = 65536u;
     if (!max_pay) {
         atomic_store_explicit(&s->ptp_ext_tried, 1u, memory_order_release);
         ptp_ext_unlock(s);
